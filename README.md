@@ -1,4 +1,6 @@
-# TESSERA-AEI
+<h1 align="center">
+  <img src="docs/images/tessera-aei-logo.png" alt="TESSERA-AEI" width="260">
+</h1>
 
 TESSERA-AEI (The Environmental Systems Simulation, Experimentation and Research Architecture for
 Atmosphere–Ecosystem Interactions) is a modular framework for defining, validating, executing and tracing
@@ -24,7 +26,7 @@ versions into `dependencies/`:
 |---|---|
 | `src/tessera_aei/` | the framework: specification, compatibility, resolution, execution, provenance, model registry and adapters |
 | `tests/` | unit tests: `python -m pytest tests` |
-| `docs/` | documentation: commands, how to write an experiment, every field and its allowed values |
+| `docs/` | documentation: commands, how to write an experiment, every field and its allowed values; `docs/images/`: logo and icon |
 | `dependencies/` | the process models at their pinned versions (not published) |
 | `experiments/` | experiment specifications (YAML) |
 | `catalogue/` | data catalogue: sites, datasets, mappings, parameterisations |

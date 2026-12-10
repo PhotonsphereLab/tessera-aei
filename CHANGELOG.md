@@ -5,6 +5,10 @@ All notable changes to TESSERA-AEI. Dates are YYYY-MM-DD.
 ## [Unreleased]
 
 ### Added
+- 2026-12-10 — Logo in the README; logo and icon in `docs/images/` (web-sized copies of the definitive design).
+- 2026-12-10 — Records store the git state of the framework code that ran (`environment.tessera_aei_source`:
+  commit, branch, remote, dirty; `null` outside its own repository) in Execution and Calibration Records and in
+  re-evaluations (`provenance.framework_source`).
 - 2026-11-24 — B2 (D-077, D-078): transfer algorithm `litter_input_vegetation` (switches for needles,
   cones, fine roots, mycorrhiza and symbiont carbon; the last replaces the belowground closure);
   quantity `symbiont_carbon_per_tree` (quantities v5) written by the CASSIA driver; per-category transfer
