@@ -1,0 +1,1705 @@
+{
+  "$defs": {
+    "Anchor": {
+      "additionalProperties": false,
+      "properties": {
+        "band": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 1,
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Band"
+        },
+        "bracket": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Bracket",
+          "type": "array"
+        },
+        "initialisation": {
+          "discriminator": {
+            "mapping": {
+              "convergence": "#/$defs/Convergence",
+              "fixed_duration": "#/$defs/FixedDuration"
+            },
+            "propertyName": "method"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/FixedDuration"
+            },
+            {
+              "$ref": "#/$defs/Convergence"
+            }
+          ],
+          "title": "Initialisation"
+        },
+        "max_evaluations": {
+          "default": 60,
+          "exclusiveMinimum": 2,
+          "title": "Max Evaluations",
+          "type": "integer"
+        },
+        "solve": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_]*$",
+          "title": "Solve",
+          "type": "string"
+        },
+        "target": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "minProperties": 1,
+          "propertyNames": {
+            "enum": [
+              "surface_litter",
+              "humus",
+              "mineral",
+              "humus_and_mineral"
+            ]
+          },
+          "title": "Target",
+          "type": "object"
+        },
+        "tolerance": {
+          "default": 0.0001,
+          "exclusiveMinimum": 0,
+          "title": "Tolerance",
+          "type": "number"
+        }
+      },
+      "required": [
+        "solve",
+        "target",
+        "initialisation",
+        "bracket"
+      ],
+      "title": "Anchor",
+      "type": "object"
+    },
+    "Benchmark": {
+      "additionalProperties": false,
+      "description": "Observations of a quantity: a dataset of the experiment and the mapping that turns it into\nthe quantity (e.g. R_h proxy = 0.55 x chamber R_s).",
+      "properties": {
+        "data": {
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "title": "Data",
+          "type": "string"
+        },
+        "mapping": {
+          "$ref": "#/$defs/MappingRef"
+        }
+      },
+      "required": [
+        "data",
+        "mapping"
+      ],
+      "title": "Benchmark",
+      "type": "object"
+    },
+    "BenchmarkTerm": {
+      "additionalProperties": false,
+      "description": "A benchmark of the experiment's evaluations, compared with an evaluation operator.",
+      "properties": {
+        "evaluation": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Evaluation",
+          "type": "string"
+        },
+        "operator": {
+          "enum": [
+            "climatology",
+            "annual_mean"
+          ],
+          "title": "Operator",
+          "type": "string"
+        },
+        "sigma_relative": {
+          "exclusiveMinimum": 0,
+          "title": "Sigma Relative",
+          "type": "number"
+        },
+        "support": {
+          "default": "manuscript",
+          "enum": [
+            "manuscript",
+            "matched"
+          ],
+          "title": "Support",
+          "type": "string"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target"
+        }
+      },
+      "required": [
+        "evaluation",
+        "operator",
+        "sigma_relative"
+      ],
+      "title": "BenchmarkTerm",
+      "type": "object"
+    },
+    "CalibrationSpecification": {
+      "additionalProperties": false,
+      "properties": {
+        "anchor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Anchor"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "candidate_initialisation": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "convergence": "#/$defs/Convergence",
+                  "fixed_duration": "#/$defs/FixedDuration"
+                },
+                "propertyName": "method"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/FixedDuration"
+                },
+                {
+                  "$ref": "#/$defs/Convergence"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Candidate Initialisation"
+        },
+        "experiment": {
+          "$ref": "#/$defs/ExperimentSpecification"
+        },
+        "free": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Free",
+          "type": "array"
+        },
+        "identity": {
+          "$ref": "#/$defs/Identity"
+        },
+        "implementation": {
+          "default": "orchimic",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Implementation",
+          "type": "string"
+        },
+        "kind": {
+          "const": "calibration",
+          "title": "Kind",
+          "type": "string"
+        },
+        "objective": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Objective"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "point_estimate": {
+          "anyOf": [
+            {
+              "enum": [
+                "best_fit",
+                "posterior_mean"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Point Estimate"
+        },
+        "prior_scale": {
+          "default": 1.0,
+          "exclusiveMinimum": 0,
+          "title": "Prior Scale",
+          "type": "number"
+        },
+        "priors": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ParameterisationRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "result": {
+          "$ref": "#/$defs/ResultRef"
+        },
+        "sampler": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Sampler"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "schema_version": {
+          "const": "0.1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "shared_from": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SharedFrom"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "schema_version",
+        "kind",
+        "identity",
+        "experiment",
+        "result"
+      ],
+      "title": "CalibrationSpecification",
+      "type": "object"
+    },
+    "Compartment": {
+      "additionalProperties": false,
+      "description": "A soil compartment. Depth is measured downward from the top of the humus layer.\n\nkind: ``surface_litter`` (litter layer on the soil, reserved), ``humus`` (organic horizon),\n``mineral`` (mineral horizon), ``humus_and_mineral`` (both combined, single-layer models).",
+      "properties": {
+        "bottom_cm": {
+          "title": "Bottom Cm",
+          "type": "number"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "surface_litter",
+            "humus",
+            "mineral",
+            "humus_and_mineral"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "top_cm": {
+          "minimum": 0,
+          "title": "Top Cm",
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "top_cm",
+        "bottom_cm"
+      ],
+      "title": "Compartment",
+      "type": "object"
+    },
+    "Convergence": {
+      "additionalProperties": false,
+      "properties": {
+        "max_years": {
+          "exclusiveMinimum": 0,
+          "title": "Max Years",
+          "type": "integer"
+        },
+        "method": {
+          "const": "convergence",
+          "title": "Method",
+          "type": "string"
+        },
+        "min_years": {
+          "minimum": 0,
+          "title": "Min Years",
+          "type": "integer"
+        },
+        "settings": {
+          "additionalProperties": true,
+          "title": "Settings",
+          "type": "object"
+        },
+        "tolerance": {
+          "exclusiveMinimum": 0,
+          "title": "Tolerance",
+          "type": "number"
+        }
+      },
+      "required": [
+        "method",
+        "max_years",
+        "min_years",
+        "tolerance"
+      ],
+      "title": "Convergence",
+      "type": "object"
+    },
+    "Dataset": {
+      "additionalProperties": false,
+      "properties": {
+        "fingerprint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fingerprint"
+        },
+        "id": {
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "forcing",
+            "prescribed_input",
+            "site",
+            "observation"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind"
+      ],
+      "title": "Dataset",
+      "type": "object"
+    },
+    "Domain": {
+      "additionalProperties": false,
+      "properties": {
+        "compartments": {
+          "items": {
+            "$ref": "#/$defs/Compartment"
+          },
+          "minItems": 1,
+          "title": "Compartments",
+          "type": "array"
+        },
+        "location": {
+          "$ref": "#/$defs/Location"
+        },
+        "site": {
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "title": "Site",
+          "type": "string"
+        }
+      },
+      "required": [
+        "site",
+        "location",
+        "compartments"
+      ],
+      "title": "Domain",
+      "type": "object"
+    },
+    "Evaluation": {
+      "additionalProperties": false,
+      "description": "Comparison of a model output with a benchmark.\n\nevidence: ``calibration_target`` (the model was fitted to it; not independent) or\n``held_out`` (not used in calibration). operators: ``monthly_matched``, ``climatology``,\n``annual_mean``. model_start: first day of the model series used for climatologies and annual\nmeans (e.g. after an input spin-up interval); default the start of the period.",
+      "properties": {
+        "benchmark": {
+          "$ref": "#/$defs/Benchmark"
+        },
+        "evidence": {
+          "enum": [
+            "calibration_target",
+            "held_out"
+          ],
+          "title": "Evidence",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "model_start": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Start"
+        },
+        "operators": {
+          "items": {
+            "enum": [
+              "monthly_matched",
+              "climatology",
+              "annual_mean"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Operators",
+          "type": "array"
+        },
+        "quantity": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Quantity",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "quantity",
+        "benchmark",
+        "evidence",
+        "operators"
+      ],
+      "title": "Evaluation",
+      "type": "object"
+    },
+    "ExperimentSpecification": {
+      "additionalProperties": false,
+      "properties": {
+        "data": {
+          "items": {
+            "$ref": "#/$defs/Dataset"
+          },
+          "title": "Data",
+          "type": "array"
+        },
+        "domain": {
+          "$ref": "#/$defs/Domain"
+        },
+        "evaluations": {
+          "items": {
+            "$ref": "#/$defs/Evaluation"
+          },
+          "title": "Evaluations",
+          "type": "array"
+        },
+        "identity": {
+          "$ref": "#/$defs/Identity"
+        },
+        "implementations": {
+          "minProperties": 1,
+          "patternProperties": {
+            "^[a-z][a-z0-9_]*$": {
+              "$ref": "#/$defs/ImplementationUse"
+            }
+          },
+          "title": "Implementations",
+          "type": "object"
+        },
+        "initialisation": {
+          "patternProperties": {
+            "^[a-z][a-z0-9_]*$": {
+              "discriminator": {
+                "mapping": {
+                  "checkpoint": "#/$defs/FromCheckpoint",
+                  "convergence": "#/$defs/Convergence",
+                  "fixed_duration": "#/$defs/FixedDuration"
+                },
+                "propertyName": "method"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/FixedDuration"
+                },
+                {
+                  "$ref": "#/$defs/Convergence"
+                },
+                {
+                  "$ref": "#/$defs/FromCheckpoint"
+                }
+              ]
+            }
+          },
+          "title": "Initialisation",
+          "type": "object"
+        },
+        "outputs": {
+          "items": {
+            "$ref": "#/$defs/OutputRequest"
+          },
+          "title": "Outputs",
+          "type": "array"
+        },
+        "parameterisations": {
+          "patternProperties": {
+            "^[a-z][a-z0-9_]*$": {
+              "$ref": "#/$defs/ParameterisationRef"
+            }
+          },
+          "title": "Parameterisations",
+          "type": "object"
+        },
+        "period": {
+          "$ref": "#/$defs/Period"
+        },
+        "roles": {
+          "$ref": "#/$defs/Roles"
+        },
+        "schema_version": {
+          "const": "0.1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "transfers": {
+          "items": {
+            "$ref": "#/$defs/Transfer"
+          },
+          "title": "Transfers",
+          "type": "array"
+        },
+        "workflow": {
+          "items": {
+            "$ref": "#/$defs/WorkflowStep"
+          },
+          "minItems": 1,
+          "title": "Workflow",
+          "type": "array"
+        }
+      },
+      "required": [
+        "schema_version",
+        "identity",
+        "domain",
+        "period",
+        "roles",
+        "implementations",
+        "workflow"
+      ],
+      "title": "ExperimentSpecification",
+      "type": "object"
+    },
+    "FixedDuration": {
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "const": "fixed_duration",
+          "title": "Method",
+          "type": "string"
+        },
+        "settings": {
+          "additionalProperties": true,
+          "title": "Settings",
+          "type": "object"
+        },
+        "years": {
+          "exclusiveMinimum": 0,
+          "title": "Years",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "method",
+        "years"
+      ],
+      "title": "FixedDuration",
+      "type": "object"
+    },
+    "FromCheckpoint": {
+      "additionalProperties": false,
+      "properties": {
+        "checkpoint": {
+          "minLength": 1,
+          "title": "Checkpoint",
+          "type": "string"
+        },
+        "method": {
+          "const": "checkpoint",
+          "title": "Method",
+          "type": "string"
+        }
+      },
+      "required": [
+        "method",
+        "checkpoint"
+      ],
+      "title": "FromCheckpoint",
+      "type": "object"
+    },
+    "Identity": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title"
+      ],
+      "title": "Identity",
+      "type": "object"
+    },
+    "ImplementationUse": {
+      "additionalProperties": false,
+      "description": "An implementation in the experiment. ``drivers``: datasets the implementation reads itself, in\nits own format and period (e.g. CASSIA's weather), as opposed to inputs of a prescribed role.",
+      "properties": {
+        "configuration": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Configuration",
+          "type": "string"
+        },
+        "drivers": {
+          "items": {
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "type": "string"
+          },
+          "title": "Drivers",
+          "type": "array"
+        },
+        "implementation": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Implementation",
+          "type": "string"
+        },
+        "recipe": {
+          "additionalProperties": true,
+          "title": "Recipe",
+          "type": "object"
+        },
+        "version": {
+          "$ref": "#/$defs/VersionRequirement"
+        }
+      },
+      "required": [
+        "implementation",
+        "version",
+        "configuration"
+      ],
+      "title": "ImplementationUse",
+      "type": "object"
+    },
+    "Location": {
+      "additionalProperties": false,
+      "description": "Geographic position of the site (WGS84 decimal degrees). Used for solar geometry.",
+      "properties": {
+        "elevation_m": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Elevation M"
+        },
+        "latitude": {
+          "maximum": 90,
+          "minimum": -90,
+          "title": "Latitude",
+          "type": "number"
+        },
+        "longitude": {
+          "maximum": 180,
+          "minimum": -180,
+          "title": "Longitude",
+          "type": "number"
+        }
+      },
+      "required": [
+        "latitude",
+        "longitude"
+      ],
+      "title": "Location",
+      "type": "object"
+    },
+    "MappingRef": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version"
+      ],
+      "title": "MappingRef",
+      "type": "object"
+    },
+    "Mode": {
+      "enum": [
+        "resolved",
+        "prescribed",
+        "implicit",
+        "inactive"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "Objective": {
+      "additionalProperties": false,
+      "properties": {
+        "benchmarks": {
+          "items": {
+            "$ref": "#/$defs/BenchmarkTerm"
+          },
+          "title": "Benchmarks",
+          "type": "array"
+        },
+        "soc_stock": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SocTerm"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "Objective",
+      "type": "object"
+    },
+    "OutputRequest": {
+      "additionalProperties": false,
+      "description": "A requested output. ``compartments`` omitted = whole profile.",
+      "properties": {
+        "aggregation": {
+          "enum": [
+            "daily",
+            "monthly",
+            "annual"
+          ],
+          "title": "Aggregation",
+          "type": "string"
+        },
+        "compartments": {
+          "anyOf": [
+            {
+              "items": {
+                "pattern": "^[a-z][a-z0-9_]*$",
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Compartments"
+        },
+        "quantity": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Quantity",
+          "type": "string"
+        }
+      },
+      "required": [
+        "quantity",
+        "aggregation"
+      ],
+      "title": "OutputRequest",
+      "type": "object"
+    },
+    "ParameterisationRef": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version"
+      ],
+      "title": "ParameterisationRef",
+      "type": "object"
+    },
+    "Period": {
+      "additionalProperties": false,
+      "description": "Simulated period. ``start`` and ``end`` are both included.\n\n``timezone`` is a fixed offset from UTC (no daylight saving time), so day boundaries are the\nsame all year.",
+      "properties": {
+        "calendar": {
+          "const": "gregorian",
+          "default": "gregorian",
+          "title": "Calendar",
+          "type": "string"
+        },
+        "end": {
+          "description": "Last simulated day (inclusive).",
+          "format": "date",
+          "title": "End",
+          "type": "string"
+        },
+        "reporting_step": {
+          "pattern": "^P(\\d+Y)?(\\d+M)?(\\d+W)?(\\d+D)?$",
+          "title": "Reporting Step",
+          "type": "string"
+        },
+        "start": {
+          "format": "date",
+          "title": "Start",
+          "type": "string"
+        },
+        "time_step": {
+          "pattern": "^P(\\d+Y)?(\\d+M)?(\\d+W)?(\\d+D)?$",
+          "title": "Time Step",
+          "type": "string"
+        },
+        "timezone": {
+          "pattern": "^UTC([+-](0\\d|1[0-4]):[0-5]\\d)?$",
+          "title": "Timezone",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "timezone",
+        "time_step",
+        "reporting_step"
+      ],
+      "title": "Period",
+      "type": "object"
+    },
+    "PinnedDataset": {
+      "additionalProperties": false,
+      "properties": {
+        "fingerprint": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Fingerprint",
+          "type": "string"
+        }
+      },
+      "required": [
+        "fingerprint"
+      ],
+      "title": "PinnedDataset",
+      "type": "object"
+    },
+    "PinnedImplementation": {
+      "additionalProperties": false,
+      "properties": {
+        "commit": {
+          "pattern": "^[0-9a-f]{40}$",
+          "title": "Commit",
+          "type": "string"
+        },
+        "content_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Content Digest",
+          "type": "string"
+        },
+        "repository": {
+          "minLength": 1,
+          "title": "Repository",
+          "type": "string"
+        },
+        "uncommitted": {
+          "default": false,
+          "title": "Uncommitted",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "repository",
+        "commit",
+        "content_digest"
+      ],
+      "title": "PinnedImplementation",
+      "type": "object"
+    },
+    "PinnedMapping": {
+      "additionalProperties": false,
+      "properties": {
+        "digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Digest",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "version",
+        "digest"
+      ],
+      "title": "PinnedMapping",
+      "type": "object"
+    },
+    "PinnedParameterisation": {
+      "additionalProperties": false,
+      "properties": {
+        "digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Digest",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "digest"
+      ],
+      "title": "PinnedParameterisation",
+      "type": "object"
+    },
+    "PinnedShared": {
+      "additionalProperties": false,
+      "properties": {
+        "calibration": {
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "title": "Calibration",
+          "type": "string"
+        },
+        "chain_digest": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Chain Digest"
+        },
+        "record_digest": {
+          "title": "Record Digest",
+          "type": "string"
+        },
+        "run_folder": {
+          "title": "Run Folder",
+          "type": "string"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "statistics": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object"
+          },
+          "title": "Statistics",
+          "type": "object"
+        },
+        "values": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Values",
+          "type": "object"
+        }
+      },
+      "required": [
+        "calibration",
+        "run_folder",
+        "run_id",
+        "record_digest",
+        "chain_digest",
+        "values"
+      ],
+      "title": "PinnedShared",
+      "type": "object"
+    },
+    "PinnedSite": {
+      "additionalProperties": false,
+      "properties": {
+        "digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Digest",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "digest"
+      ],
+      "title": "PinnedSite",
+      "type": "object"
+    },
+    "ResolvedExperiment": {
+      "additionalProperties": false,
+      "properties": {
+        "datasets": {
+          "additionalProperties": {
+            "$ref": "#/$defs/PinnedDataset"
+          },
+          "title": "Datasets",
+          "type": "object"
+        },
+        "implementations": {
+          "patternProperties": {
+            "^[a-z][a-z0-9_]*$": {
+              "$ref": "#/$defs/PinnedImplementation"
+            }
+          },
+          "title": "Implementations",
+          "type": "object"
+        },
+        "initialisation_settings": {
+          "patternProperties": {
+            "^[a-z][a-z0-9_]*$": {
+              "additionalProperties": true,
+              "type": "object"
+            }
+          },
+          "title": "Initialisation Settings",
+          "type": "object"
+        },
+        "mappings": {
+          "additionalProperties": {
+            "$ref": "#/$defs/PinnedMapping"
+          },
+          "title": "Mappings",
+          "type": "object"
+        },
+        "native_settings": {
+          "patternProperties": {
+            "^[a-z][a-z0-9_]*$": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            }
+          },
+          "title": "Native Settings",
+          "type": "object"
+        },
+        "parameterisations": {
+          "patternProperties": {
+            "^[a-z][a-z0-9_]*$": {
+              "$ref": "#/$defs/PinnedParameterisation"
+            }
+          },
+          "title": "Parameterisations",
+          "type": "object"
+        },
+        "recipes": {
+          "patternProperties": {
+            "^[a-z][a-z0-9_]*$": {
+              "additionalProperties": true,
+              "type": "object"
+            }
+          },
+          "title": "Recipes",
+          "type": "object"
+        },
+        "registry_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Registry Digest",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "0.1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "site": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PinnedSite"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "spec_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Spec Digest",
+          "type": "string"
+        },
+        "specification": {
+          "$ref": "#/$defs/ExperimentSpecification"
+        },
+        "state_owners": {
+          "additionalProperties": {
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "type": "string"
+          },
+          "title": "State Owners",
+          "type": "object"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Warnings",
+          "type": "array"
+        }
+      },
+      "required": [
+        "schema_version",
+        "specification",
+        "spec_digest",
+        "registry_digest",
+        "implementations",
+        "recipes",
+        "datasets",
+        "parameterisations"
+      ],
+      "title": "ResolvedExperiment",
+      "type": "object"
+    },
+    "ResultRef": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version"
+      ],
+      "title": "ResultRef",
+      "type": "object"
+    },
+    "RoleAssignment": {
+      "additionalProperties": false,
+      "description": "Participation of one functional role.\n\nresolved: simulated by ``implementation``; prescribed: supplied by ``data``, prepared by an\noptional ``mapping`` (a versioned procedure that may also use the site record; a mapping\nworking from the site record alone needs no data); implicit: represented inside ``host``\nwithout being exposed; inactive: outside the experiment.",
+      "properties": {
+        "data": {
+          "anyOf": [
+            {
+              "items": {
+                "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Data"
+        },
+        "host": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Host"
+        },
+        "implementation": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Implementation"
+        },
+        "mapping": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MappingRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "mode": {
+          "$ref": "#/$defs/Mode"
+        }
+      },
+      "required": [
+        "mode"
+      ],
+      "title": "RoleAssignment",
+      "type": "object"
+    },
+    "Roles": {
+      "additionalProperties": false,
+      "description": "All nine functional roles; each must be stated explicitly.",
+      "properties": {
+        "atmospheric_forcing": {
+          "$ref": "#/$defs/RoleAssignment"
+        },
+        "canopy_physiology_exchange": {
+          "$ref": "#/$defs/RoleAssignment"
+        },
+        "canopy_radiative_transfer": {
+          "$ref": "#/$defs/RoleAssignment"
+        },
+        "hydrology": {
+          "$ref": "#/$defs/RoleAssignment"
+        },
+        "management_disturbance": {
+          "$ref": "#/$defs/RoleAssignment"
+        },
+        "radiation_state": {
+          "$ref": "#/$defs/RoleAssignment"
+        },
+        "soil_biogeochemistry": {
+          "$ref": "#/$defs/RoleAssignment"
+        },
+        "thermal_state": {
+          "$ref": "#/$defs/RoleAssignment"
+        },
+        "vegetation_dynamics": {
+          "$ref": "#/$defs/RoleAssignment"
+        }
+      },
+      "required": [
+        "atmospheric_forcing",
+        "radiation_state",
+        "canopy_radiative_transfer",
+        "canopy_physiology_exchange",
+        "vegetation_dynamics",
+        "hydrology",
+        "thermal_state",
+        "soil_biogeochemistry",
+        "management_disturbance"
+      ],
+      "title": "Roles",
+      "type": "object"
+    },
+    "Sampler": {
+      "additionalProperties": false,
+      "properties": {
+        "burn_in": {
+          "minimum": 0,
+          "title": "Burn In",
+          "type": "integer"
+        },
+        "checkpoint_every": {
+          "default": 10,
+          "exclusiveMinimum": 0,
+          "title": "Checkpoint Every",
+          "type": "integer"
+        },
+        "method": {
+          "const": "stretch_move",
+          "default": "stretch_move",
+          "title": "Method",
+          "type": "string"
+        },
+        "seed": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Seed",
+          "type": "integer"
+        },
+        "start": {
+          "$ref": "#/$defs/Start",
+          "default": {
+            "around": "prior_mean",
+            "spread": 0.5
+          }
+        },
+        "steps": {
+          "exclusiveMinimum": 0,
+          "title": "Steps",
+          "type": "integer"
+        },
+        "stretch": {
+          "default": 2.0,
+          "exclusiveMinimum": 1,
+          "title": "Stretch",
+          "type": "number"
+        },
+        "walkers": {
+          "exclusiveMinimum": 0,
+          "title": "Walkers",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "walkers",
+        "steps",
+        "burn_in"
+      ],
+      "title": "Sampler",
+      "type": "object"
+    },
+    "SharedFrom": {
+      "additionalProperties": false,
+      "description": "Parameters fixed at the posterior means of an earlier calibration run.",
+      "properties": {
+        "calibration": {
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "title": "Calibration",
+          "type": "string"
+        },
+        "parameters": {
+          "items": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_]*$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Parameters",
+          "type": "array"
+        },
+        "run": {
+          "default": "latest",
+          "title": "Run",
+          "type": "string"
+        },
+        "statistic": {
+          "const": "posterior_mean",
+          "default": "posterior_mean",
+          "title": "Statistic",
+          "type": "string"
+        }
+      },
+      "required": [
+        "calibration",
+        "parameters"
+      ],
+      "title": "SharedFrom",
+      "type": "object"
+    },
+    "SocTerm": {
+      "additionalProperties": false,
+      "description": "Soil organic carbon stock per compartment kind after the candidate's initialisation.",
+      "properties": {
+        "sigma_relative": {
+          "exclusiveMinimum": 0,
+          "title": "Sigma Relative",
+          "type": "number"
+        },
+        "target": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "minProperties": 1,
+          "propertyNames": {
+            "enum": [
+              "surface_litter",
+              "humus",
+              "mineral",
+              "humus_and_mineral"
+            ]
+          },
+          "title": "Target",
+          "type": "object"
+        }
+      },
+      "required": [
+        "target",
+        "sigma_relative"
+      ],
+      "title": "SocTerm",
+      "type": "object"
+    },
+    "Start": {
+      "additionalProperties": false,
+      "description": "Initial walker positions: normal around ``around`` with sd = spread x prior sd, clipped to the\nbounds. ``prior_mean`` (ORCHIMIC kit) or ``parameterisation`` (the experiment's values).",
+      "properties": {
+        "around": {
+          "default": "prior_mean",
+          "enum": [
+            "prior_mean",
+            "parameterisation"
+          ],
+          "title": "Around",
+          "type": "string"
+        },
+        "spread": {
+          "default": 0.5,
+          "exclusiveMinimum": 0,
+          "title": "Spread",
+          "type": "number"
+        }
+      },
+      "title": "Start",
+      "type": "object"
+    },
+    "Transfer": {
+      "additionalProperties": false,
+      "description": "A material transfer from one implementation to another (Stage B): the ``quantity`` that\n``destination`` requires is made by ``mapping`` from the outputs of ``source``, possibly combined\nwith prescribed categories from ``data``. The mapping labels the source of every category and\nis the only authority for that quantity (one owner, B-T3).",
+      "properties": {
+        "data": {
+          "items": {
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "type": "string"
+          },
+          "title": "Data",
+          "type": "array"
+        },
+        "destination": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Destination",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "mapping": {
+          "$ref": "#/$defs/MappingRef"
+        },
+        "quantity": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Quantity",
+          "type": "string"
+        },
+        "source": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "quantity",
+        "source",
+        "destination",
+        "mapping"
+      ],
+      "title": "Transfer",
+      "type": "object"
+    },
+    "VersionRequirement": {
+      "additionalProperties": false,
+      "properties": {
+        "ref": {
+          "minLength": 1,
+          "title": "Ref",
+          "type": "string"
+        },
+        "repository": {
+          "minLength": 1,
+          "title": "Repository",
+          "type": "string"
+        }
+      },
+      "required": [
+        "repository",
+        "ref"
+      ],
+      "title": "VersionRequirement",
+      "type": "object"
+    },
+    "WorkflowStep": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "implementation": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Implementation"
+        },
+        "kind": {
+          "enum": [
+            "initialise",
+            "simulate",
+            "evaluate"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind"
+      ],
+      "title": "WorkflowStep",
+      "type": "object"
+    }
+  },
+  "$id": "tessera-aei/resolved-calibration-0.1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "experiment": {
+      "$ref": "#/$defs/ResolvedExperiment"
+    },
+    "priors": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Priors"
+    },
+    "schema_version": {
+      "const": "0.1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "shared": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PinnedShared"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "spec_digest": {
+      "title": "Spec Digest",
+      "type": "string"
+    },
+    "specification": {
+      "$ref": "#/$defs/CalibrationSpecification"
+    }
+  },
+  "required": [
+    "schema_version",
+    "specification",
+    "spec_digest",
+    "experiment"
+  ],
+  "title": "ResolvedCalibration",
+  "type": "object"
+}

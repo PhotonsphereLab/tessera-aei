@@ -1,0 +1,676 @@
+# TESSERA-AEI documentation
+
+**TESSERA-AEI (The Environmental Systems Simulation, Experimentation and Research Architecture
+for Atmosphere–Ecosystem Interactions)**
+
+Version 0.0.1 · updated 2026-12-10
+
+---
+
+## 1. What it is
+
+A framework to **define, validate, execute and trace** atmosphere–ecosystem modelling experiments. 
+TESSERA-AEI is not a model itself; it integrates existing scientific models (e.g., ORCHIMIC and CASSIA) as 
+implementations of defined scientific roles. Researchers describe experiments using YAML specifications, 
+while the framework validates scientific compatibility, coordinates execution and records the configurations, 
+inputs and outputs needed for reproducibility.
+
+## 2. Status
+
+| Works now | Coming next |
+|---|---|
+| Write an experiment specification (YAML) | CASSIA calibration in the coupled system (D-075) |
+| Check structure, model compatibility, data and parameters: `validate` | Morris screening, Yan pre-calibration (backlog) |
+| Run a whole experiment: `run` (§13) | Comparing two runs (e.g. single- vs two-layer) |
+| Evaluate against benchmarks with labelled evidence: `evaluations`, `evaluate` (§14) | |
+| Calibrate parameters (MCMC, SOC anchor) into a new parameter set: `calibrate` (§15) | |
+| Save a run's state on chosen days and continue it exactly: `run --save-state`, `--continue-from` (§16) | |
+| Model registry and quantity dictionary (ORCHIMIC, CASSIA) | |
+| One-way coupling: CASSIA litter (needles, cones, fine roots, mycorrhiza, carbon to symbionts) into ORCHIMIC through a transfer mapping with a switch per category, single- and two-layer, with continuation (§17) | Evaluating a source model's outputs (CASSIA) as a framework evaluation |
+| Data catalogue (datasets, site record, input mappings); prepared inputs identical to the manuscript runs | |
+| Complete parameter sets with the origin of every value; identical to ORCHIMIC's manuscript arguments | |
+| ORCHIMIC spin-up through the framework, with checkpoints; states identical to the manuscript (§11) | |
+| ORCHIMIC historical run through the framework, day by day (§12) | |
+| Content fingerprint of each experiment | |
+
+`run` writes the resolved experiment, the execution record and the requested outputs (§13).
+
+## 3. Setup
+
+Needs Python ≥ 3.11 with `pydantic` ≥ 2 and `PyYAML` ≥ 6.
+
+From the repository root:
+
+```bash
+pip install -e .                  # or: pip install -e ".[test]" to also run the tests
+python -m pytest tests            # unit tests
+```
+
+Or without installing, from the repository root:
+
+```bash
+PYTHONPATH=src python -m tessera_aei validate experiments/orchimic-hyytiala/*.yaml
+```
+
+Commands below are run from the repository root. The folders `dependencies/` (models), `experiments/`,
+`catalogue/`, `data/` and `runs/` belong there; their contents are not published (see `README.md`).
+
+## 4. Commands
+
+| Command | What it does |
+|---|---|
+| `python -m tessera_aei run FILE --catalogue DIR --model NAME=PATH [--runs DIR] [--allow-uncommitted] [--save-state DATE ...] [--continue-from STATE_FILE]` | Runs an experiment (§13): checks and resolves it, runs the spin-up (reusing a saved one when identical) and the simulation, and writes records and outputs under `--runs` (default `runs`). `--model` gives the working copy of each model's repository, e.g. `--model orchimic=dependencies/pORCHIMIC`. Example, from `development`: `python -m tessera_aei run experiments/orchimic-hyytiala/two-layer-historical.yaml --catalogue catalogue --model orchimic=dependencies/pORCHIMIC`. `--save-state DATE` saves the complete state at the start of DATE; `--continue-from RUN/states/DATE.npz` continues the same experiment from it (§16). |
+| `python -m tessera_aei evaluate RUN_FOLDER --catalogue DIR` | Evaluates a finished run again (§14) without rerunning it; checks that its outputs and the benchmark data are unchanged; writes `RUN_FOLDER/evaluations/<time>/evaluation.json`. |
+| `python -m tessera_aei calibrate FILE... --catalogue DIR --model NAME=PATH [--runs DIR] [--workers N] [--resume RUN_FOLDER] [--allow-uncommitted]` | Runs calibrations (§15). Several files run in dependency order (a two-layer calibration that takes shared parameters from single-layer runs after it). `--workers N` evaluates candidates in N processes (same result for any N). `--resume` continues a stopped run exactly. Writes the chain, posterior summary, record and a proposed parameter set under `--runs`. |
+| `python -m tessera_aei validate FILE... [--catalogue DIR]` | Checks one or more experiment files: structure (§6.11), compatibility with the registered models (§6.12) and, with `--catalogue`, with the data catalogue (§9). Prints `OK` with the experiment id, its fingerprint (digest) and number of days (and any warnings), or `INVALID` with each problem. Example: `python -m tessera_aei validate experiments/orchimic-hyytiala/*.yaml --catalogue catalogue` |
+
+## 5. Key ideas
+
+- **Functional role**: a scientific job (e.g. soil biogeochemistry). There are nine (§6.4).
+- **Implementation**: a model that does a role (e.g. ORCHIMIC).
+- **Configuration**: a structural variant of a model (e.g. ORCHIMIC single-layer or two-layer).
+- **Parameterisation**: a named, versioned set of parameter values for one configuration.
+- **Experiment**: the combination of all the above plus period, site, data and outputs.
+- **Three records**:
+  - *Experiment Specification* — what you write (YAML).
+  - *Resolved Experiment* — the framework adds exact model versions, data fingerprints and
+    parameter versions (JSON).
+  - *Execution Record* — what happened in one run (JSON).
+- **Quantity**: a named scientific variable with a fixed meaning, unit and support (§8).
+  Models declare which quantities they need and provide.
+- **Digest**: a fingerprint of the content (`sha256:…`). Same content → same digest, whatever
+  the layout or comments. Any change → new digest.
+
+## 6. Writing an experiment
+
+A file has eleven top-level keys, all shown in the example (§6.10). Unknown keys are errors.
+
+### 6.1 `schema_version`
+Always `"0.1"` (with quotes).
+
+### 6.2 `identity`
+| Field | Required | Allowed values |
+|---|---|---|
+| `id` | yes | lowercase letters, digits, `-` (e.g. `orchimic-hyytiala-two-layer-historical`) |
+| `title` | yes | any text |
+| `description` | no | any text |
+| `parent` | no | id of the experiment this one branches from |
+
+### 6.3 `domain` and `period`
+| Field | Required | Allowed values |
+|---|---|---|
+| `domain.site` | yes | site id (e.g. `smear2-hyytiala`) |
+| `domain.location.latitude` / `longitude` | yes | decimal degrees, WGS84 (−90…90 / −180…180) |
+| `domain.location.elevation_m` | no | metres above sea level |
+| `domain.compartments` | yes | list of `{id, kind, top_cm, bottom_cm}`; ids lowercase with `_`; layers must not overlap; depth measured downward from the top of the humus layer. `kind`: `humus`, `mineral`, `humus_and_mineral` (both combined, single-layer), `surface_litter` (reserved for a future litter layer on the soil) |
+| `period.start`, `period.end` | yes | dates `YYYY-MM-DD`; **both days are simulated** |
+| `period.calendar` | no | `gregorian` (default) |
+| `period.timezone` | yes | `UTC` or a fixed offset `UTC+HH:MM` / `UTC-HH:MM`. No named zones (they change with daylight saving time). |
+| `period.time_step` | yes | model time step, ISO 8601 duration: `P1D` (1 day), `P7D` or `P1W` (1 week), `P1M` (1 month), `P1Y` (1 year). Hours not yet supported. **Each model accepts only the steps it supports — ORCHIMIC: `P1D` only** (§7). |
+| `period.reporting_step` | yes | output interval, same format as `time_step` |
+
+### 6.4 `roles` — all nine must be listed
+Roles: `atmospheric_forcing`, `radiation_state`, `canopy_radiative_transfer`,
+`canopy_physiology_exchange`, `vegetation_dynamics`, `hydrology`, `thermal_state`,
+`soil_biogeochemistry`, `management_disturbance`.
+
+Each role has one mode:
+
+| Mode | Meaning | Write |
+|---|---|---|
+| `resolved` | simulated by a model | `{mode: resolved, implementation: NAME}` |
+| `prescribed` | taken from data, prepared by a mapping (§9) | `{mode: prescribed, data: [DATASET, ...], mapping: {id: MAPPING, version: N}}` — `data` or `mapping` may be omitted if not needed |
+| `implicit` | handled inside another model, not exposed | `{mode: implicit, host: NAME}` |
+| `inactive` | not part of this experiment | `{mode: inactive}` |
+
+### 6.5 `implementations`
+One entry per model used, keyed by a short name:
+
+| Field | Required | Allowed values |
+|---|---|---|
+| `implementation` | yes | model name (see §7) |
+| `version.repository` / `version.ref` | yes | repository and branch/tag; the exact commit is recorded by the framework |
+| `configuration` | yes | a configuration of that model (§7) |
+| `recipe` | no | process options of that model (§7). Options you leave out take the **validated** setting; the Resolved Experiment lists all of them. |
+| `drivers` | no | datasets the model reads itself, in its own format and period (e.g. CASSIA's weather, `cassia-hyde-weather-smear`); they need not cover the experiment period |
+
+### 6.6 `parameterisations`
+One per resolved model: `{id: PARAMETERISATION_ID, version: 1}`, pointing to a parameter set in
+the catalogue (§10) for the same model and configuration.
+
+### 6.7 `data`
+List of `{id, kind}`; `kind` is `forcing`, `prescribed_input`, `site` or `observation`.
+Every dataset must be used by a role, an evaluation, a model's `drivers` or a transfer.
+
+### 6.8 `initialisation`
+Per model, one method:
+
+| Method | Fields |
+|---|---|
+| `fixed_duration` | `years`, `settings` (optional) |
+| `convergence` | `max_years`, `min_years`, `tolerance`, `settings` (optional) — after each year, relative change = \|m − m_previous\| / m of the model's metric (ORCHIMIC: total soil C); stops when it is below `tolerance` and the year index (from 0) is at least `min_years` (so at least `min_years` + 1 years), never more than `max_years` |
+| `checkpoint` | `checkpoint`: digest of a saved state (§11); it must belong to the same experiment |
+
+### 6.9 `workflow` and `outputs`
+- `workflow`: ordered steps `{id, kind}`; `kind` is `initialise` (needs `implementation`) or
+  `simulate`.
+- `outputs`: `{quantity, aggregation, compartments}`; `quantity` from §8; `aggregation` is
+  `daily`, `monthly` or `annual`; `compartments` is optional (omit = whole profile). The same
+  quantity may be requested with several aggregations; each combination only once. Rules in §13.
+
+### 6.9b `evaluations`
+Comparisons of a model output with observations (§14):
+
+```yaml
+evaluations:
+  - id: toheli
+    quantity: heterotrophic_respiration          # needs the daily profile output of this quantity
+    benchmark: {data: toheli-rs, mapping: {id: toheli-rh-proxy, version: 1}}
+    evidence: held_out                           # or calibration_target
+    operators: [monthly_matched, climatology]    # and/or annual_mean
+    model_start: 1998-01-01                      # optional; climatology and annual mean start here
+```
+
+The dataset must be listed in `data` with `kind: observation`; the mapping (catalogue) turns it
+into the quantity. Add a workflow step `{id: evaluation, kind: evaluate}` after `simulate`.
+
+### 6.10 Example
+See `experiments/orchimic-hyytiala/single-layer-historical.yaml` (not published yet).
+
+### 6.11 Structure checks
+All nine roles present; each mode has exactly the fields it needs; every model, dataset,
+compartment and initialisation referred to exists; nothing defined is unused; one
+parameterisation per resolved model; dates in order; layers do not overlap; no duplicate ids,
+steps or outputs; no duplicate YAML keys.
+
+### 6.12 Compatibility checks (against the model registry)
+- the model and configuration exist; the time step is one the model supports;
+- the compartment kinds, top to bottom, are exactly those of the configuration
+  (ORCHIMIC single-layer: `humus_and_mineral`; two-layer: `humus`, `mineral`);
+- the model can do the role it is given;
+- every recipe option exists for that configuration and has an allowed value;
+- everything the model needs comes from a role that is not `inactive`
+  (e.g. ORCHIMIC needs `soil_temperature` from `thermal_state`);
+- every state has exactly one owner;
+- every output is produced by a resolved model, per compartment only where possible;
+- every model with states has a supported initialisation method and valid settings.
+
+**Warnings.** A recipe or initialisation value that is allowed but differs from the
+validated setting is accepted and reported as `WARNING ... is experimental (validated: ...)`.
+This allows comparisons with other formulations while making them visible. A verified defect of
+a model configuration is reported as `WARNING ... known issue of ...` for every experiment that
+uses it. Warnings are recorded with the experiment.
+
+Not yet checked (A3–A4): whether datasets really contain the quantities, and whether the
+parameter sets exist.
+
+## 7. Models
+
+| Model | Role | Configurations | Status |
+|---|---|---|---|
+| ORCHIMIC | `soil_biogeochemistry` | `single_layer` (0–30 cm), `two_layer` (humus 0–5 cm, mineral 5–30 cm) | being connected (Stage A) |
+| CASSIA | `vegetation_dynamics` | `standard` (a tree model: no soil compartments) | connected one-way (Stage B, B1, §17) |
+
+### ORCHIMIC
+Needs: `soil_temperature` (thermal_state), `soil_volumetric_water_content` (hydrology),
+`litter_carbon_input` (vegetation_dynamics), `nitrogen_deposition` (atmospheric_forcing).
+Provides: `heterotrophic_respiration`, `soil_organic_carbon_stock`, `microbial_biomass_carbon`;
+two-layer also `dissolved_organic_carbon_transfer`, `dissolved_organic_nitrogen_transfer`.
+
+Time step: **`P1D` only.** ORCHIMIC's code assumes a daily step in several places (hourly
+rates × 24, dormancy rates per day, 8766 h per year, 365-day spin-up years, …); the full list
+with file and line is `time_step_assumptions` in `tessera_aei/registry/orchimic.yaml`, to be
+reworked before any other step is allowed.
+
+Recipe options. **Validated** = the manuscript (SMEAR II) setting, used by default. Other values
+exist in the ORCHIMIC code for development only, are known not to work for the field
+application unless stated, and give a warning.
+
+| Option | Validated (default) | Experimental |
+|---|---|---|
+| `moisture_response` | **`yan_nc`** (Yan et al. 2018; M2) | `quadratic` (original), `yan2018`, `moyano`, `moyano_quad`, `skopp`, `century`, `manzoni`, `manzoni_psi`, `damm_theta` |
+| `temperature_response` | **`arrhenius`** (Eq. 1, T_ref 285.15 K) | `q10`, `lloyd_taylor`, `tuomi2008`, `mmrt`, `damm_t` (adsorption/desorption stay Arrhenius) |
+| `carbon_use_efficiency` | **`allison`** (M4) | `constant` (original), `manzoni` |
+| `dormancy` | **`temperature_gate`** (M3) | `substrate_only` (original) |
+| `dormancy_stress` | **`temperature`** (M3, Eq. 6) | `temperature_or_moisture` (ORCHIMIC's built-in default) |
+| `aboveground_litter_delay` | **gamma kernel, `shape: 2`, `mean_days: 180`** (M5) | off (null), `exponential`, other values |
+| `doc_don_transfer` (two-layer only, cannot be off) | **`dom_c_to_n: 45`** (M6) | other values |
+
+Initialisation: methods `convergence`, `fixed_duration`, `checkpoint`; settings `forcing`
+(**`constant_effective`**) and `litter_regime` (**`legacy`**; `current` experimental).
+
+Important: several of ORCHIMIC's own built-in defaults are the original settings. TESSERA-AEI
+therefore always sets every ORCHIMIC switch explicitly; the registry lists each switch the code
+reads (`native_switches`), and a check confirms that the validated settings equal the
+manuscript runs.
+
+**Known issue (two-layer).** Humus available C reaches 0 on the first spin-up day; ORCHIMIC
+then divides by it, so humus available and adsorbed N are NaN from day 2 on. Humus N limitation
+is inactive and the DON transfer to the mineral layer is zero. This is also the case in the
+manuscript runs (their carbon results are correct). The framework reproduces it and warns; the
+fix will come as a new ORCHIMIC version after Stage A.
+
+ORCHIMIC is not open source and is not distributed with TESSERA-AEI.
+
+## 8. Quantities
+
+| Quantity | Unit | Meaning |
+|---|---|---|
+| `soil_temperature` | K | soil temperature, daily mean, per compartment |
+| `soil_volumetric_water_content` | m3 m-3 | liquid water per soil volume, daily mean, per compartment |
+| `litter_carbon_input` | g C m-2 d-1 | carbon in fresh litter reaching the soil, per compartment and category (`aboveground`, `belowground`, `mycorrhizal`), before any processing in the soil model |
+| `litter_nitrogen_input` | g N m-2 d-1 | nitrogen in fresh litter entering the soil, per compartment |
+| `nitrogen_deposition` | g N m-2 d-1 | atmospheric inorganic N deposited on the soil surface |
+| `heterotrophic_respiration` | g C m-2 d-1 | CO2-C from microbial decomposition; per compartment or whole profile |
+| `soil_organic_carbon_stock` | kg C m-2 | organic C in litter and soil organic matter (not microbes, not enzymes) |
+| `microbial_biomass_carbon` | g C m-2 | C in active + dormant microbes |
+| `dissolved_organic_carbon_transfer` | g C m-2 d-1 | DOC moved from upper to lower compartment |
+| `dissolved_organic_nitrogen_transfer` | g N m-2 d-1 | DON moved from upper to lower compartment |
+
+Fluxes (units with d-1) are **mean rates over the time step**, so they mean the same for any
+step length; a total over a step is rate × step length. Full definitions, and the matching CF
+standard name where one exists, are in the package file `tessera_aei/registry/quantities.yaml`.
+
+## 9. Data catalogue
+
+The folder `catalogue/` with the research data descriptions (not published yet):
+
+| Folder | One file per | Contains |
+|---|---|---|
+| `datasets/` | dataset | file path (relative to the catalogue), SHA-256 fingerprint, time column, frequency, time zone, coverage, columns with units, source |
+| `sites/` | site | location, time zone, compartments (kind, depths) with properties; every value with unit, source and derivation |
+| `mappings/` | mapping version | algorithm and its parameters, each with source |
+| `priors/` | prior set version | per parameter: mean, sd, lower and upper bound (truncated normal), unit, the model's own name, source (§15) |
+
+`validate --catalogue` checks: the site exists and agrees with the experiment (location, time
+zone, compartment depths); every dataset exists, has the same kind and time zone, covers the
+period (daily forcing) and is unchanged (fingerprint); every mapping exists and has the datasets
+it needs; every quantity a model needs from a prescribed role is provided by that role's mapping.
+
+Mappings (algorithms in the framework, parameters in the catalogue):
+
+| Mapping | Provides | What it does |
+|---|---|---|
+| `smear2-soil-forcing` v1 | `soil_temperature`, `soil_volumetric_water_content` | gap filling in four stages (interpolation up to 14 days from each side; humus from the mineral probe + median offset; day-of-year climatology; mean), °C → K, soil-mass-weighted mean for `humus_and_mineral` |
+| `hyytiala-litter-input` v1 | `litter_carbon_input` | annual budgets from the site record spread by month: aboveground by litter-trap shape (leaf + fine), belowground by fixed monthly fractions + 170 g C m-2 yr-1 restore (76/24), mycorrhizal by Gaussian weights (peak July–August) |
+| `site-nitrogen-deposition` v1 | `nitrogen_deposition` | constant site value (kg N ha-1 yr-1) on the top compartment |
+
+The aboveground surface delay is not part of the input: ORCHIMIC applies it (recipe).
+
+## 10. Parameter sets
+
+Folder `parameterisations/` in the catalogue, one file per parameter set and version. A
+parameter set is **complete**: it gives every numeric parameter the model needs (the list is in
+the registry), so nothing comes from hidden model defaults. Each parameter has:
+
+| Field | Meaning |
+|---|---|
+| `value` or `formula` | the value, or a formula for a derived value (e.g. `KdesC * KBAC`) |
+| `unit` | unit; "not documented" where the model does not state it (audit list) |
+| `basis` | `per_hour` (the model multiplies by its step of 24 h — never pre-multiply), `per_step` (per day), `none` |
+| `origin` | where the value comes from (below) |
+| `uncertainty` | optional, for estimated values: `{kind: posterior, sd, lower, upper, level}` (MCMC; central interval at `level`, e.g. 0.95) or `{kind: solved_range, lower, upper}` (value solved for a target, solved again at the edges of the target's uncertainty; not a posterior interval) |
+| `source` | file, chain, equation or publication |
+
+Origins: `orchimic_default` (model default file), `orchimic_builtin` (literal in the model code),
+`incubation_calibration` (CN-MFT3 vector, Huang et al. 2018), `literature`, `stage_a_fit`
+(pre-calibration S0a), `mcmc_best_fit` (single-layer), `mcmc_posterior_mean` (two-layer),
+`transferred_posterior_mean` (single-layer mean held fixed in two-layer), `soc_anchor_resolve`
+(V_maxSS / Adj_SP for the SOC target after 600 years), `derived`.
+
+Two-layer: values that differ between layers are given per compartment kind (`humus`,
+`mineral`); all others are shared. `validate --catalogue` checks that the parameter set exists,
+belongs to the experiment's model and configuration, is complete and covers its compartments.
+
+ORCHIMIC structural settings (three microbial functional types, coupled C–N, adsorption on,
+leaching and plant N uptake off, …) are fixed in the registry (`fixed_settings`) and cannot be
+changed from an experiment.
+
+Current sets: `orchimic-hyytiala-single-layer-manuscript` v1 and
+`orchimic-hyytiala-two-layer-manuscript` v1 — the manuscript parameters.
+
+## 11. Initialisation (spin-up) and checkpoints
+
+The framework runs the method the experiment declares (§6.8) and records what happened; the
+model adapter decides what one spin-up year is. For ORCHIMIC: initial pools from the site record,
+constant effective soil temperature and moisture, constant legacy litter input; two-layer: humus
+first, then mineral with a constant DOC input from the humus final-year respiration.
+
+From Python (ORCHIMIC from its own repository folder):
+
+```python
+from tessera_aei.adapters import orchimic
+states, outcome = orchimic.initialise(spec, catalogue, "dependencies/pORCHIMIC", checkpoints="runs/checkpoints")
+```
+
+`outcome` (stored in the Execution Record) gives per compartment: years executed, stopped early
+or not, final relative change, last-year mean flux, run time and every warning with its count
+and code location; and the checkpoint used.
+
+**Checkpoints.** With a `checkpoints` folder, the state is saved as `<digest>.npz` (arrays) and
+`<digest>.json` (identity and outcome). The identity is everything that determines the state:
+model code digest, registry, parameter set, site record, spin-up forcing fingerprint, compartments,
+recipe, native switches and initialisation method. A saved state is reused only when the identity
+is identical, so a change of any input runs the spin-up again. Experiment runs and checkpoints go
+to `runs/`.
+
+Cost: about 2.7 min (single-layer) and 5.4 min (two-layer) for 600 years.
+
+## 12. Historical run
+
+The framework advances the model one day at a time over the experiment period and collects the
+fluxes it applied; the adapter calls the model's own daily step.
+
+```python
+states, outcome = orchimic.initialise(spec, catalogue, model_dir, checkpoints="runs/checkpoints")
+trajectory = orchimic.run_historical(spec, catalogue, model_dir, states, keep_states=True)
+trajectory.fluxes["heterotrophic_respiration"]["humus"]     # g C m-2 d-1, one value per day
+```
+
+`trajectory` holds the dates, the daily fluxes per compartment (`heterotrophic_respiration`,
+`litter_carbon_input` as applied; two-layer also `dissolved_organic_carbon_transfer` and
+`dissolved_organic_nitrogen_transfer`), the final state, every daily state if `keep_states`, the
+run time and the warnings. `litter_regime_step` gives the litter input of the spin-up regime and
+the mean applied in the run (the step at the transition is part of the method).
+
+ORCHIMIC inputs: soil temperature and moisture and litter input per compartment from the
+prepared inputs (§9); the aboveground litter delay (recipe `aboveground_litter_delay`) is
+ORCHIMIC's own and is applied to the whole period before the run, as in the manuscript. N
+deposition must equal ORCHIMIC's constant site value.
+
+Two-layer, each day: humus step; DOC export min(DOC_frac × R_h,humus, 0.95 × available C) and DON
+export min(DOC/45, 0.95 × available N) leave the humus layer; the DOC enters the mineral layer as
+extra carbon input. With the known issue (§7) the DON export is zero.
+
+Accuracy: with exactly the manuscript driver's inputs, every daily state is identical. The
+framework computes the inputs in a different order (differences of one last digit, ~1e-16).
+Two-layer results are not affected (states within 3e-12 of their scale, R_h within 1e-14). The single-layer model amplifies such tiny
+differences: daily values differ by up to ~0.3 %, annual R_h and r² by ~1e-6; rounded manuscript
+values are unchanged.
+
+Cost: about 9 s (single-layer) and 18 s (two-layer) for 1996–2026.
+
+## 13. Running an experiment
+
+```bash
+python -m tessera_aei run experiments/orchimic-hyytiala/two-layer-historical.yaml --catalogue catalogue --model orchimic=dependencies/pORCHIMIC
+```
+
+Steps: check (structure, models, catalogue) → **resolve** → spin-up → simulation → outputs →
+records. If the experiment cannot be resolved, nothing is run or written and the reasons are
+printed (`NOT RUN`). A run that fails later still writes its record (`FAILED`, status `failure`).
+
+**Model version.** Each model's working copy must be the repository named in
+`implementations.<name>.version` and be at the commit its `ref` names, with no uncommitted
+changes. `--allow-uncommitted` runs anyway; the record then says the code differed from the
+commit (it is identified by its code digest only).
+
+**Files** (under `--runs`, by default `runs/`):
+
+```
+checkpoints/                                  saved spin-ups (shared)
+<experiment id>/<first 12 digits of the resolved digest>/
+    resolved-experiment.json                  the experiment with everything pinned
+    <start time UTC>/execution-record.json    what happened in this run
+    <start time UTC>/outputs/<quantity>__<aggregation>__<compartments or profile>.csv + .json
+```
+
+A new run never overwrites an earlier one.
+
+- **Resolved experiment**: the specification plus model commit and code digest, registry digest,
+  complete recipes and switches, dataset fingerprints, parameter-set, site-record and mapping
+  digests, state owners and warnings.
+- **Execution record**: run id, start and end, environment, spin-up outcome per compartment (§11),
+  simulation days, time and warnings, the input step between spin-up and run (ORCHIMIC: litter,
+  g C m-2 yr-1), the digest of every output file, status and error.
+
+**Outputs.** One CSV per request: a period column (`date`, `month` or `year`) and one column per
+compartment (compartment ids), `profile` (sum over compartments) or, for a transfer, the
+interface (`humus_0_5_to_mineral_5_30`). The JSON file next to it gives quantity, definition,
+unit, CF name, aggregation, cell method, columns and the file's fingerprint.
+
+| Aggregation | Fluxes and transfers | States (stocks, biomass) |
+|---|---|---|
+| `daily` | mean rate over the day | value at the end of the day |
+| `monthly`, `annual` | mean rate over the period (same unit); sum = rate × `days` | `<column>_end` (end of the period), `_mean`, `_min`, `_max` |
+
+For states, `_end` is the authoritative value: it is the state the model carries on with, and only
+end values close a mass balance (stock at the end − stock at the start = net flux). Compute any
+change of stock (e.g. carbon sequestration) from `_end` values, never from means. `_mean`,
+`_min` and `_max` describe the period (useful for fast pools such as microbial biomass).
+
+Monthly and annual tables also have `days` (days simulated in the period) and `complete`
+(`false` for a period only partly inside the experiment, e.g. 2026, January–April).
+
+ORCHIMIC quantities: `soil_organic_carbon_stock` = ORCHIMIC total carbon: soil organic matter
+(active, slow, passive) + available + adsorbed + litter (metabolic, structural) carbon, kg C m-2
+(the anchored SOC of the manuscript); it excludes microbial biomass, enzymes and the internal
+labile pool. Bulk soil carbon = this + microbial biomass + enzymes. `microbial_biomass_carbon` =
+active + dormant biomass (g C m-2).
+
+Manuscript diagnostics (R_h climatology against the Di target, r², annual R_h from 1998) are
+evaluation, not model output; they come with A8.
+
+## 14. Evaluation
+
+Each evaluation compares a model output with a **benchmark** (observations turned into the same
+quantity by a catalogue mapping) and labels the result with its **evidence role**:
+`calibration_target` (the model was fitted to it: agreement is not independent evidence) or
+`held_out` (not used in calibration).
+
+| Operator | What is compared |
+|---|---|
+| `monthly_matched` | monthly means of model and benchmark, paired where both exist |
+| `climatology` | means per calendar month (12 values); metrics need at least 3 months |
+| `annual_mean` | mean daily value × 365.25 (only meaningful for a benchmark covering whole years) |
+
+Every operator is reported with two **temporal supports**:
+
+- `manuscript`: the model averages every day (from `model_start` for climatology and annual mean),
+  the benchmark only its observed days — as in the ORCHIMIC manuscript;
+- `matched`: the model is first sampled on the benchmark's observed days, so both average the same
+  days. With sparse benchmarks the two can differ a lot (e.g. TR1-CUT, two-layer: monthly r²
+  0.798 manuscript vs 0.565 matched).
+
+Metrics: r², RMSE, bias (model − benchmark), ratio of means (model / benchmark), N.
+
+Benchmarks at SMEAR II (catalogue mappings): `di-rh-target` (EC-based R_h, calibration target),
+`toheli-rh-proxy` (chamber R_s × 0.55; Pumpanen et al. 2015), `tr1cut-rh` (trenched TR1-CUT
+efflux as is, necromass-inclusive).
+
+Files: `evaluation/evaluation.json` in the run folder (inputs with their fingerprints, one entry
+per evaluation × operator × support) and one CSV of the paired values per entry, all listed with
+their digests in the execution record. `evaluate RUN_FOLDER` writes a new
+`evaluations/<time>/` folder instead and leaves the run unchanged.
+
+Check: on the manuscript runs these operators reproduce `climatology.csv`, `summary.txt`, Table 3
+and the climatological r² of Figs. 4a and 5a (TR1-CUT: 0.894 / 0.928 as in the figure; the
+manuscript text says 0.896 / 0.929).
+
+## 15. Calibration
+
+A **calibration specification** (YAML, `kind: calibration`, in `experiments/`) names an experiment
+(model, site, data, period, starting parameter set) and says what to estimate and how. Example:
+`experiments/orchimic-hyytiala/single-layer-calibration.yaml` (manuscript settings).
+
+| Field | Required | Meaning |
+|---|---|---|
+| `schema_version`, `kind`, `identity` | yes | `"0.1"`, `calibration`, `{id, title, description}` |
+| `experiment` | yes | experiment file (path relative to this file); its content becomes part of the calibration's identity |
+| `implementation` | no | model name in the experiment (default `orchimic`) |
+| `priors` | with a sampler | prior set `{id, version}` in the catalogue; `prior_scale` multiplies every prior sd (default 1) |
+| `free` | with a sampler | parameters to estimate: `NAME` (shared) or `NAME:kind` for a parameter that differs between compartments (e.g. `VmaxSSC:humus`). Must be in the parameter set, not derived, with a prior, starting value inside the bounds |
+| `shared_from` | no | `{calibration, run: latest, statistic: posterior_mean, parameters: [...]}`: these parameters are fixed at the posterior means of a finished run of another calibration (the most recent successful one, or a named run folder), which is pinned. Used for the microbial physiology two-layer shares with single-layer (D-053) |
+| `candidate_initialisation` | with a sampler | initialisation of every candidate (`convergence` or `fixed_duration`, as §6.8) |
+| `objective` | with a sampler | `soc_stock: {target: {kind: kg C m-2}, sigma_relative}` and/or `benchmarks: [{evaluation, operator: climatology or annual_mean, support, sigma_relative, target}]` — `evaluation` is an id of the experiment's evaluations, which must be labelled `calibration_target` |
+| `sampler` | no | `{walkers, steps, burn_in, stretch: 2.0, seed, start: {around: prior_mean or parameterisation, spread: 0.5}, checkpoint_every: 10}`; walkers even and ≥ 2 × free parameters |
+| `point_estimate` | with a sampler | `best_fit` (maximum log posterior after burn-in) or `posterior_mean` |
+| `anchor` | no | `{solve, target: {kind: kg C m-2}, initialisation, bracket: [lo, hi], tolerance: 1e-4, band: 0.20}`: after the sampler (or alone), `solve` is found per compartment, top down, so that the SOC after `initialisation` equals the target within `tolerance` (relative); every other parameter keeps its value. With `band`, it is also solved at target × (1 ∓ band) (a range, not a posterior interval) |
+| `result` | yes | `{id, version}` of the proposed parameter set; must not exist in the catalogue |
+
+**Log posterior** (up to a constant): sum of the Gaussian log priors (−∞ outside the bounds) −
+½ × [Σ ((SOC − target) / (σ × target))² + Σ climatology ((model − benchmark) / (σ × benchmark))²
++ ((annual − target) / (σ × target))²]. A candidate that fails is rejected and counted.
+
+**Sampler**: affine-invariant ensemble MCMC, stretch move (Goodman and Weare 2010); the two
+halves of the ensemble are updated in turn. Same chain as the ORCHIMIC calibration kit for the same
+seed. The random-number state is saved with the chain, so `--resume` continues exactly.
+
+**Run folder** `runs/<calibration id>/<digest12>/<UTC start>/`:
+
+| File | Content |
+|---|---|
+| `../resolved-calibration.json` | the calibration with the resolved experiment, prior-set digest and the pinned shared run |
+| `chain.npz` | every step: positions, log posterior and its terms; acceptance; random-number state |
+| `posterior_summary.csv` | per parameter: mean, sd, 2.5/16/50/84/97.5 %, best fit, best of the final ensemble, prior, sd ratio (posterior / prior), split-R̂ |
+| `posterior_correlation.csv` | correlation between parameters (e.g. V_maxSS and Adj_SP: weakly identified pairs) |
+| `parameterisation.yaml` | proposed parameter set: calibrated values with origin `mcmc_best_fit` / `mcmc_posterior_mean` / `soc_anchor_resolve` / `transferred_posterior_mean`, source (run id, chain digest) and `uncertainty` (posterior sd and 2.5–97.5 % interval, or the anchor's solved range); all other values unchanged. Review it, then copy it into the catalogue's `parameterisations/` |
+| `calibration-record.json` | status, settings, evaluations and failures, diagnostics, anchor evaluations, file digests |
+
+Not yet in the framework: Morris screening and the Yan pre-calibration (backlog).
+
+Check (VERIFIED): the sampler gives the ORCHIMIC kit's chain exactly for the same seed; for fixed
+candidates, the log posterior and each of its terms equal the kit's (two-layer: SOC, climatology and
+annual R_h to 1e-15, log posterior to 1e-12; single-layer: SOC identical, climatology within 5e-4,
+annual R_h within 5e-5, log posterior within 0.005 — the single-layer model amplifies last-digit input
+differences, I-026).
+
+## 16. Saving and continuing a run
+
+`run ... --save-state 2010-01-01` (repeatable) saves, at the start of that day,
+`RUN_FOLDER/states/2010-01-01.npz` + `.json`:
+
+- the complete model state (every state array of every compartment);
+- the cursor (first day not yet simulated) and the days already simulated (fluxes, kept states,
+  warning counts);
+- the Resolved Experiment digest, the run id and a digest of the model's daily inputs for the whole
+  period.
+
+`run SPEC ... --continue-from RUN_FOLDER/states/2010-01-01.npz` continues the **same** experiment from
+there: it is refused if the specification resolves to another experiment (different code, data,
+parameters, recipe or period), if the daily inputs differ, or if the saved file was changed. The
+inputs are prepared for the whole period, as in the original run, because some depend on the whole
+period (ORCHIMIC's aboveground litter delay is rescaled with whole-period means). The continued run
+skips the initialisation and writes outputs and evaluations for the whole period; its Execution Record
+names the saved state (`continued_from`) and carries the earlier run's initialisation record, marked
+`inherited_from: <run id>`, so every record is complete on its own. Saving does not change a run, and a continued run gives
+byte-identical output files to the uninterrupted run (gate V7).
+
+Changing anything at the restart day (forcing, parameters, period) is a different experiment with a
+parent (branch), planned for a later stage.
+
+## 17. Coupling CASSIA to ORCHIMIC (Stage B, one-way)
+
+CASSIA (trees) can supply litter to ORCHIMIC (soil). The first coupling supplies **pine needle
+litter only**; every other litter category stays prescribed as in the ORCHIMIC-alone runs
+(D-069 to D-071, D-073). Details of CASSIA itself: `documentation/cassia.md`.
+
+**How it runs.** CASSIA runs once over its own weather period (2005-2023), before ORCHIMIC's
+historical run (nothing goes back from the soil to the trees yet, so this equals a day-by-day
+exchange). A transfer mapping turns CASSIA's daily needle litter (kg C per tree) into ORCHIMIC's
+litter input; ORCHIMIC then runs as before.
+
+**Pinned CASSIA** (2026-12-09, D-083, D-089, D-096): 3a325df, a provisional development pin (our branch
+`tree-density-input`: our stand-density input, nitrogen, complete weather and a built-in 20-year spin-up, merged
+with the CASSIA author's updates up to 853f393; proposed to her as pull request josimms/CASSIA#13); runs on it are
+for development and discussion, not final results. The paper runs use a version tagged by the CASSIA author once
+our contributions are merged. Before: 169b1bd (2026-12-08; only the mycorrhiza differs), 90224f2 (2026-11-29).
+
+**Setup.** CASSIA must be installed in an R library (`dependencies/R-library`) from the pinned commit,
+with the commit recorded in the installed package's DESCRIPTION as `RemoteSha` / `RemoteRepo` (the run
+refuses another one); a framework install command is planned. Then set:
+
+```bash
+export TESSERA_AEI_R_LIBRARY=dependencies/R-library        # the library holding CASSIA
+export TESSERA_AEI_RSCRIPT="C:/Program Files/R/R-4.6.1/bin/Rscript.exe"   # if Rscript is not on the PATH
+python -m tessera_aei run experiments/orchimic-cassia-hyytiala/single-layer-needles.yaml \
+    --catalogue catalogue --model orchimic=dependencies/pORCHIMIC --model cassia=dependencies/CASSIA
+```
+
+**In the experiment file** (examples: `experiments/orchimic-cassia-hyytiala/single-layer-needles.yaml`,
+`two-layer-needles.yaml`; each has its control in `experiments/orchimic-hyytiala/`):
+
+- `roles.vegetation_dynamics: {mode: resolved, implementation: cassia}`;
+- `implementations.cassia` with `version.ref` = the pinned commit, `configuration: standard`,
+  `drivers: [cassia-hyde-weather-smear]` (CASSIA's weather with measured SMEAR II PAR and soil drivers,
+  gaps filled; D-082, since 2026-11-29; before: `cassia-hyde-weather-smear-par`, whose missing soil drivers
+  switch CASSIA's root growth off in most years);
+  `parameterisations.cassia: {id: cassia-hyde-notebook, version: 3}` (initial tree h0 15.3 m, D0 0.141 m
+  from the stand inventories for 1,117 trees ha⁻¹, D-091; GPP_mean, GPP_initial; growth.myco, the share of
+  photosynthesis sent to mycorrhiza, to be calibrated, D-075). `cassia-hyde-650` v1 has the inventory tree
+  for 650 trees ha⁻¹ (density comparison, D-088);
+- CASSIA's settings are the registry defaults (`registry/cassia.yaml`): the author's ORCHIMIC-feeding
+  set-up (D-088): `leaf_mass_correction`, `root_leaf_correction`, `height_diameter_correction`,
+  `leaf_area_from_leaf_mass` (fAPAR from the tree's own leaf mass), `needle_mass_grows` on;
+  `growth_proxy_height` and `fapar_tian` off; `organ_level_sugar = FALSE`, the original whole-tree sugar
+  model; `needle_mass_in = 0`; year-to-year carry-over (`storage_reset`, `soil_water_reset` off). Every
+  CASSIA run starts with a 20-year spin-up at fixed tree size (inside CASSIA; its outputs cover only the
+  weather period). Recipe options can change the set-up, e.g. `leaf_area_from_leaf_mass: "false"` with
+  `fapar_tian: "true"` (no leaf-area feedback). The fixed setting `parameter_tables` says how the driver builds CASSIA's
+  parameter tables: `initialize_parameters` (as the author's notebooks; default) or `package`;
+  the tables actually used are written to `sources/cassia/parameters.csv`;
+- CASSIA's stand density (`no_trees`, trees ha⁻¹; divides stand GPP per tree and, with the leaf-area
+  feedback, turns leaf area per tree into LAI) is not set in the experiment: the framework passes the
+  `stand_density` of the transfer mapping (1,117 in `hyytiala-litter-input-cassia`; 650 in
+  `hyytiala-litter-input-cassia-650`), so CASSIA and the per-area conversion use the same value (D-076). It
+  overrides CASSIA's own parameter-table value (Hyde 650 since the author's update);
+- a workflow step `{id: vegetation, kind: simulate, implementation: cassia}` before ORCHIMIC's
+  `simulate` step;
+- a `transfers` section:
+
+| Field | Meaning |
+|---|---|
+| `id` | name of the transfer (letters, digits, `_`) |
+| `quantity` | the quantity the destination requires (`litter_carbon_input`) |
+| `source` / `destination` | the two resolved models (`cassia` → `orchimic`) |
+| `mapping` | the transfer mapping (`hyytiala-litter-input-cassia-needles`, v1) |
+| `data` | prescribed datasets the mapping also uses (the litter traps) |
+
+One transfer per quantity of a destination (one owner of the litter input).
+
+**The mapping** (`catalogue/mappings/hyytiala-litter-input-cassia-needles-v1.yaml`): the prescribed
+litter of Stage A (mapping `hyytiala-litter-input` v1) is computed as usual; on CASSIA's days, the
+pine-needle share of the aboveground litter (111.5 of 236.4 g C m⁻² yr⁻¹, Ding et al. 2021, Table 4) is
+replaced by CASSIA's needle litter × stand density / 10 (1,117 trees ha⁻¹, Schiestl-Aalto et al. 2019),
+split 70/30 humus/mineral; ORCHIMIC's surface delay (M5) still applies. Outside 2005-2023 the
+prescribed series is unchanged. `needles_from_source: false` gives the prescribed litter bit for bit
+(the control).
+
+**What a run keeps.** `sources/cassia/` (request, all CASSIA settings, CASSIA's daily outputs, its
+parameter tables, R and CASSIA identity, console log); `transfers/needle_litter.csv` (daily: what
+ORCHIMIC received per input category, and each litter category with its source, g C m⁻² d⁻¹). The
+Execution Record has `sources` (CASSIA's run: commit, settings, digests) and `transfers` (annual means
+per category and source, the check that the needle litter applied equals what CASSIA gave, CASSIA's
+needle-litter C:N for comparison, a leaf-mass balance diagnostic).
+
+**Checks** (project verification, outside this repository): CASSIA through the framework equals a direct `CASSIA_cpp()` call;
+the control mapping equals the prescribed litter bit for bit; the needle replacement and the 70/30
+split; the applied CASSIA litter equals what CASSIA gave; ORCHIMIC fed the transfer file reproduces
+the coupled run bit for bit (replay); a coupled run continued from a saved state equals the
+uninterrupted run (CASSIA is rerun; the continuation checks the transferred inputs are identical).
+
+**More CASSIA litter (B2; D-077, D-078, D-094).** Mapping `hyytiala-litter-input-cassia` v1/v2 (algorithm
+`litter_input_vegetation`), experiments `orchimic-cassia-hyytiala/single-layer-litter.yaml` and
+`two-layer-litter.yaml`. Parameter `from_source` has one switch per CASSIA part, all `true` by default:
+
+| Switch | CASSIA output | Replaces (prescribed) | Split between compartments |
+|---|---|---|---|
+| `needles` | `needle_litter_carbon_per_tree` | pine needles 111.5 of the aboveground 236.4 | like aboveground (70/30), then M5 |
+| `cones` | `cone_litter_carbon_per_tree` | cones 9.3 (Portillo-Estrada et al. 2013) | like aboveground (70/30), then M5 |
+| `fine_roots` | `root_litter_carbon_per_tree` | pine fine roots 32.6 (understorey 28.9 stays) | like the measured belowground litter (65/35) |
+| `mycorrhiza` | `mycorrhiza_litter_carbon_per_tree` | ectomycorrhizal input 9.2 | 76/24 |
+| `symbiont_carbon` | `symbiont_carbon_per_tree` (CASSIA's sugar to mycorrhiza) | the +170 belowground closure (D-078) | 76/24 |
+
+All switches `false` gives the prescribed litter bit for bit; `needles` alone gives the B1 mapping bit for
+bit. The record has `accounting_by_category` (what CASSIA gave = what was applied, per switch).
+
+Optional parameter `belowground_closure`: `prescribed` (default: with `symbiont_carbon` off the +170 closure
+stays) or `zero` (the closure is removed on CASSIA's days; needs `symbiont_carbon` off). **Version 2** of the
+mapping (used by the B2 experiments since 2026-12-08, D-094) has `symbiont_carbon: false` and
+`belowground_closure: zero`: since CASSIA 169b1bd the mycorrhiza is built from the symbiont carbon and turns
+over in about 50 days, so that carbon reaches the soil as CASSIA's mycorrhiza litter; v1 also passed it as the
+closure and counted it twice (I-040). `hyytiala-litter-input-cassia-650` v1/v2 are the same at 650 trees ha⁻¹.
+
+**Comparing with the control and checking CASSIA:** the comparison and checking scripts for these runs are part
+of the project verification, outside this repository.
+

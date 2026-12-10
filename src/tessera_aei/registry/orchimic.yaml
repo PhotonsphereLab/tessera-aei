@@ -1,0 +1,207 @@
+# Registry entry for ORCHIMIC: what it does, needs and provides. Metadata only; ORCHIMIC itself
+# is installed from its own repository (not open source, not distributed with TESSERA-AEI).
+#
+# Defaults are the VALIDATED settings: those of the manuscript runs at SMEAR II
+# (pORCHIMIC parameters.py `hyy_calibrated`, identical for both configurations). Other allowed
+# values exist in the code for development and comparison only and are EXPERIMENTAL: accepted
+# with a warning. Several of ORCHIMIC's own built-in defaults are original or development
+# settings that do not work for the field application, so every switch is always set
+# explicitly from this file.
+#
+# Any ORCHIMIC change that adds, renames or changes an option or default must update this file
+# and the documentation in the same step (decision D-033).
+
+version: 5
+implementation: orchimic
+description: >
+  Microbial-explicit soil carbon and nitrogen model (Huang et al. 2018), field version for
+  SMEAR II Hyytiälä (single-layer and two-layer).
+verified_against:
+  repository: PhotonsphereLab/pORCHIMIC
+  commit: 03e123cc37f8f6c167a2a83ca3b47193b46a53c8
+
+roles: [soil_biogeochemistry]
+
+# Daily model. Other steps are rejected until the assumptions below are reworked.
+time_steps: [P1D]
+time_step_assumptions:
+  - location: parameters_default.py (ts = 24)
+    assumption: model step is 24 h; hourly rate constants are multiplied by ts in ORCHIMIC.py lines 195-210
+  - location: ORCHIMIC.py lines 867-881
+    assumption: dormancy transfer rates A2_ALPHA_BA2BD / A2_ALPHA_BD2BA are fractions per step (per day), not multiplied by ts
+  - location: job.py lines 158, 168, 177
+    assumption: litter inputs are divided by days in month and by 24 (converted to per hour)
+  - location: job.py lines 159, 169, 178; spinup.py line 331
+    assumption: a year has 8766 hours
+  - location: job.py line 232; spinup.py line 371
+    assumption: daily DOC transfer converted to per hour (/24)
+  - location: job.py lines 131-141
+    assumption: aboveground litter delay kernel is defined in days
+  - location: spinup.py lines 313-328
+    assumption: a spin-up year is 365 daily steps
+  - location: job.py lines 265, 276; spinup.py line 340
+    assumption: annual totals are daily means x 365.25
+
+configurations:
+  single_layer:
+    native_name: composite
+    compartments: [humus_and_mineral]
+    provides: [heterotrophic_respiration, soil_organic_carbon_stock, microbial_biomass_carbon]
+  two_layer:
+    native_name: two_layer
+    compartments: [humus, mineral]
+    provides: [heterotrophic_respiration, soil_organic_carbon_stock, microbial_biomass_carbon,
+               dissolved_organic_carbon_transfer, dissolved_organic_nitrogen_transfer]
+    parameters: [doc_frac]
+    known_issues:
+      - >-
+        humus nitrogen: available C of the humus compartment reaches 0 on the first spin-up day;
+        the next step divides by it, so humus available and adsorbed N become NaN and stay NaN.
+        Humus N limitation is then inactive and the DON transfer to the mineral compartment is
+        zero. Present in the validated (manuscript) runs; carbon results are unaffected.
+
+requires:
+  - {quantity: soil_temperature,              role: thermal_state}
+  - {quantity: soil_volumetric_water_content, role: hydrology}
+  - {quantity: litter_carbon_input,           role: vegetation_dynamics}
+  - {quantity: nitrogen_deposition,           role: atmospheric_forcing}
+
+states: [litter_pools, soil_organic_matter_pools, available_and_adsorbed_pools,
+         microbial_biomass, extracellular_enzymes]
+
+initialisation:
+  methods: [convergence, fixed_duration, checkpoint]
+  settings:
+    forcing:
+      kind: choice
+      allowed: [constant_effective]
+      default: constant_effective
+      notes: Time-mean effective soil temperature and moisture (spinup.py _load_smear_forcings).
+    litter_regime:
+      kind: choice
+      allowed: [legacy, current]
+      default: legacy
+      notes: legacy = long-term (pre-1962) litter input used for the manuscript spin-up (D-013).
+
+recipe:
+  moisture_response:                                                   # manuscript M2
+    kind: choice
+    allowed: [yan_nc, quadratic, yan2018, moyano, moyano_quad, skopp, century, manzoni, manzoni_psi, damm_theta]
+    default: yan_nc
+    native: F_THETA_METHOD
+    native_values: {quadratic: ""}
+    notes: >
+      yan_nc = Yan et al. (2018) with porosity and clay-derived collocation factor from the site
+      and calibrated optimum and wet-side exponent. quadratic = original ORCHIMIC function,
+      which stays near its lower bound at SMEAR II moisture.
+
+  temperature_response:
+    kind: choice
+    allowed: [arrhenius, q10, lloyd_taylor, tuomi2008, mmrt, damm_t]
+    default: arrhenius
+    native: F_T_METHOD
+    notes: >
+      arrhenius = manuscript Eq. 1, T_ref = 285.15 K. Adsorption and desorption always use
+      Arrhenius (ORCHIMIC.py lines 226-227), also when another option is chosen.
+
+  carbon_use_efficiency:                                               # manuscript M4
+    kind: choice
+    allowed: [allison, constant, manzoni]
+    default: allison
+    native: CUE_MODE
+    native_values: {constant: ""}
+    notes: allison = linear temperature dependence (Allison et al. 2010); constant = original ORCHIMIC.
+
+  dormancy:                                                            # manuscript M3
+    kind: choice
+    allowed: [temperature_gate, substrate_only]
+    default: temperature_gate
+    native: A2_DORMANCY
+    native_values: {temperature_gate: "1", substrate_only: "0"}
+    notes: temperature_gate adds the cold-stress sigmoid to the original substrate-driven transitions.
+
+  dormancy_stress:                                                     # manuscript M3
+    kind: choice
+    allowed: [temperature, temperature_or_moisture]
+    default: temperature
+    native: A2_USE_THETA
+    native_values: {temperature: "0", temperature_or_moisture: "1"}
+    notes: >
+      Stress driving the dormancy gate. ORCHIMIC's built-in default is temperature_or_moisture;
+      the manuscript uses temperature only (Eq. 6).
+
+  aboveground_litter_delay:                                            # manuscript M5
+    kind: group
+    default: {kernel: gamma, shape: 2, mean_days: 180}
+    native_off: {R15_TAU_DAYS: "0"}
+    fields:
+      kernel:    {kind: choice, allowed: [gamma, exponential], native: R18_KERNEL}
+      shape:     {kind: number, minimum: 0, exclusive_minimum: true, required: false, native: R18_GAMMA_ALPHA}
+      mean_days: {kind: number, minimum: 0, exclusive_minimum: true, native: R15_TAU_DAYS}
+    notes: >
+      Gamma kernel, shape 2, mean lag 180 days. Switching the delay off (null) is for
+      development comparisons only; the model does not reproduce the site without it.
+
+  doc_don_transfer:                                                    # manuscript M6
+    kind: group
+    configurations: [two_layer]
+    nullable: false
+    default: {dom_c_to_n: 45}
+    fields:
+      dom_c_to_n: {kind: number, minimum: 0, exclusive_minimum: true, native: DOC_DON_CN}
+    notes: Humus-to-mineral DOC and DON transfer; always on in the two-layer configuration.
+
+# Every switch read by the ORCHIMIC code (ORCHIMIC.py, job.py, spinup.py), classified.
+native_switches:
+  configuration: [ORCHIMIC_ARCH]
+  recipe: [F_THETA_METHOD, F_T_METHOD, CUE_MODE, A2_DORMANCY, A2_USE_THETA,
+           R15_TAU_DAYS, R18_KERNEL, R18_GAMMA_ALPHA, DOC_DON_CN]
+  parameters: [A2_ALPHA_BA2BD, A2_ALPHA_BD2BA, A2_T_THRESH, A2_T_SHARP,
+               CUE_ALLISON_C0, CUE_ALLISON_SLOPE,
+               F_THETA_YANNC_B, F_THETA_YANNC_FOP, F_THETA_YANNC_K, F_THETA_YANNC_NS]
+  site_derived: [F_THETA_YANNC_A, F_THETA_YANNC_OP, F_THETA_YANNC_PHI, F_THETA_YANNC_OP_FORCE,
+                 MANZ_ALPHA, MANZ_B, MANZ_PHI, MANZ_PSI_OPT, MANZ_PSI_SAT, MANZ_PSI_TH,
+                 MOYQ_PHI, MOYQ_THETA_OPT]
+  # Litter input construction (job.py) is done by the framework's litter-input mapping (D-035);
+  # these switches are its parameters there, not ORCHIMIC settings.
+  input_data: [LCIN_BG_EXTRA_GCM2, R13_ENABLE, R13_ECM_PEAK, R13_ECM_SIGMA, R13_ECM_MAG_SCALE]
+  experimental_only: [F_THETA_CENTURY_HI, F_THETA_CENTURY_LO, F_THETA_CENTURY_OPT,
+                      F_THETA_DAMM_BD, F_THETA_DAMM_FPEAK, F_THETA_DAMM_KM_O2, F_THETA_DAMM_KM_SX,
+                      F_THETA_DAMM_PORO, F_THETA_DAMM_P_SX, F_THETA_DAMM_TC,
+                      F_THETA_MANZONI_BETA, F_THETA_MANZONI_FC,
+                      F_THETA_SKOPP_M, F_THETA_SKOPP_PORO, F_THETA_SKOPP_THETA_OPT,
+                      F_THETA_YAN_MAX, F_THETA_YAN_N_S, F_THETA_YAN_N_W, F_THETA_YAN_OPT,
+                      F_T_DAMM_EA, F_T_LT_E0, F_T_LT_T0, F_T_MMRT_DCP, F_T_MMRT_DH, F_T_Q10,
+                      F_T_TUOMI_A, F_T_TUOMI_B, CUE_MANZONI_CREF, CUE_MANZONI_DEA,
+                      R11_ALPHA, R11_BETA, R11_F_THETA_MOYANO, R11_GAMMA, R11_THETA_OPT]
+  unused: [H2_AG_HUMUS_FRAC]   # set in parameters.py, read by no code (issue I-017)
+
+# Structural settings of the validated configuration (D-038): not changeable from an experiment.
+# Names as in ORCHIMIC (spinup._build_static_args / parameters_default.py orchimic_vars).
+fixed_settings:
+  carbon_nitrogen:   {value: "y", notes: "coupled C-N model (ok_n = y; CN-MFT3 parameter vector)"}
+  mft:               {value: 3, notes: "three microbial functional types: generalist, FOM specialist, SOM specialist"}
+  mn:                {value: 3, notes: number of microbial functional types}
+  MFTtype:           {value: [3, 1, 2], notes: functional type codes of the three MFTs}
+  N:                 {value: 1, notes: number of independent soil columns per call}
+  ts:                {value: 24, notes: "model step in hours (daily model; rates per hour are multiplied by ts)"}
+  OK_check:          {value: "n"}
+  OK_print:          {value: "n"}
+  OK_loss:           {value: "n", notes: no leaching losses (KlossC/KlossN inactive)}
+  OK_vegNuptake:     {value: "n", notes: no plant N uptake from soil}
+  OK_adsorb_C:       {value: "y", notes: mineral adsorption of available C on}
+  OK_control:        {value: "n"}
+  OK_constant_CAE:   {value: "y", notes: "constant CUE first; replaced by the Allison CUE when carbon_use_efficiency = allison (ORCHIMIC.py 800-803)"}
+  RLRS_method:       {value: 1}
+  theta0_override:   {value: null, notes: unused moisture-scaling override}
+  thetas_override:   {value: null, notes: unused moisture-scaling override}
+
+# Every numeric parameter a parameterisation must give (argument names of microbe_growth as built
+# by spinup._build_static_args, plus KBAC and the parameters read from switches).
+parameters: [Adj_GL, Adj_LS, Adj_SA, Adj_SP, AdsorbCmax, BCN, CAE, EaGL, EaKM, EaLM, EaLS, EaSA,
+             EaSP, EaSS, Ea_main, Ea_mob, Ea_stab, Ea_uptake, ECN, ELrin, Hs, KBAC, K_CAE, KM_uptake,
+             KME_Avail, KME_FOM, KME_SOM, KMLC, KMSC, KabsC, Kdin, KdesC, Ke_min, Kein, KlossC,
+             KlossN, KlossN2, Kr_ref, LC0, LMtoSS, LStoSS, SAtoSP, SStoSP, Ts, VmaxLMC, VmaxSSC,
+             VmaxUptake_refin, b, dENZ, dMFTref, efLS, efSA, efSP, efSS, expc, pHs_dec, sC, sN,
+             A2_ALPHA_BA2BD, A2_ALPHA_BD2BA, A2_T_THRESH, A2_T_SHARP, CUE_ALLISON_C0,
+             CUE_ALLISON_SLOPE, F_THETA_YANNC_B, F_THETA_YANNC_FOP, F_THETA_YANNC_K, F_THETA_YANNC_NS]

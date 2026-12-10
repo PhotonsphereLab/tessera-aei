@@ -1,0 +1,150 @@
+# Quantity dictionary: scientific contracts shared by all implementations.
+# CF standard names checked against the NERC Vocabulary Server on 2026-11-11
+# (CF standard name table version 95). A CF name is given only where its meaning is the same.
+# Fluxes and transfers are mean rates over the time step (time_support: step_mean), so their
+# values do not depend on the step length; a total over a step = rate x step length.
+
+version: 5
+
+quantities:
+
+  soil_temperature:
+    definition: Bulk soil temperature of the compartment, mean over the time step.
+    kind: state
+    unit: K
+    time_support: step_mean
+    space_support: [compartment]
+    cf_standard_name: soil_temperature
+
+  soil_volumetric_water_content:
+    definition: Volume of liquid water per volume of soil in the compartment, mean over the time step.
+    kind: state
+    unit: m3 m-3
+    time_support: step_mean
+    space_support: [compartment]
+    cf_standard_name: volume_fraction_of_condensed_water_in_soil
+
+  litter_carbon_input:
+    definition: >
+      Carbon in fresh plant litter (aboveground, belowground and mycorrhizal) entering the
+      litter pools of the compartment; mean rate over the time step.
+    kind: material_transfer
+    unit: g C m-2 d-1
+    time_support: step_mean
+    space_support: [compartment]
+    material: C
+
+  litter_nitrogen_input:
+    definition: Nitrogen in fresh plant litter entering the litter pools of the compartment; mean rate over the time step.
+    kind: material_transfer
+    unit: g N m-2 d-1
+    time_support: step_mean
+    space_support: [compartment]
+    material: N
+
+  nitrogen_deposition:
+    definition: Atmospheric inorganic nitrogen deposited onto the soil surface; mean rate over the time step.
+    kind: material_transfer
+    unit: g N m-2 d-1
+    time_support: step_mean
+    space_support: [surface]
+    material: N
+
+  heterotrophic_respiration:
+    definition: >
+      CO2-carbon released by microbial decomposition of litter, soil organic matter and
+      root/mycorrhizal necromass; mean rate over the time step. Excludes living root and
+      mycorrhizal respiration. The profile value is the sum over compartments.
+    kind: flux
+    unit: g C m-2 d-1
+    time_support: step_mean
+    space_support: [compartment, profile]
+    material: C
+    # CF name applies to the profile total only (surface flux).
+    cf_standard_name: surface_upward_mass_flux_of_carbon_dioxide_expressed_as_carbon_due_to_heterotrophic_respiration
+
+  soil_organic_carbon_stock:
+    definition: >
+      Organic carbon in litter and soil organic matter at the end of the time step
+      (ORCHIMIC total carbon: SOM active + slow + passive, available, adsorbed, litter metabolic
+      + structural = SA + SS + SP + Avail + Adsorb + LM + LS). Excludes microbial biomass,
+      extracellular enzymes and ORCHIMIC's internal labile pool GL; bulk soil carbon is this plus
+      microbial biomass and enzymes.
+    kind: state
+    unit: kg C m-2
+    time_support: instantaneous
+    space_support: [compartment, profile]
+    material: C
+    cf_standard_name: carbon_mass_content_of_soil_layer
+
+  microbial_biomass_carbon:
+    definition: Carbon in active plus dormant microbial biomass at the end of the time step.
+    kind: state
+    unit: g C m-2
+    time_support: instantaneous
+    space_support: [compartment, profile]
+    material: C
+
+  dissolved_organic_carbon_transfer:
+    definition: Dissolved organic carbon moved from the upper to the lower compartment; mean rate over the time step.
+    kind: material_transfer
+    unit: g C m-2 d-1
+    time_support: step_mean
+    space_support: [interface]
+    material: C
+
+  dissolved_organic_nitrogen_transfer:
+    definition: Dissolved organic nitrogen moved from the upper to the lower compartment; mean rate over the time step.
+    kind: material_transfer
+    unit: g N m-2 d-1
+    time_support: step_mean
+    space_support: [interface]
+    material: N
+
+  needle_litter_carbon_per_tree:
+    definition: Carbon in needle litter shed by one tree (litterfall, not arrival at the soil); mean rate over the time step. Per tree; conversion to an area needs a stand density (a mapping).
+    kind: material_transfer
+    unit: kg C tree-1 d-1
+    time_support: step_mean
+    space_support: [site]
+    material: C
+
+  needle_litter_nitrogen_per_tree:
+    definition: Nitrogen in needle litter shed by one tree, net of retranslocation; mean rate over the time step. Per tree; conversion to an area needs a stand density (a mapping).
+    kind: material_transfer
+    unit: kg N tree-1 d-1
+    time_support: step_mean
+    space_support: [site]
+    material: N
+
+  cone_litter_carbon_per_tree:
+    definition: Carbon in cone litter shed by one tree; mean rate over the time step. Per tree; conversion to an area needs a stand density (a mapping).
+    kind: material_transfer
+    unit: kg C tree-1 d-1
+    time_support: step_mean
+    space_support: [site]
+    material: C
+
+  root_litter_carbon_per_tree:
+    definition: Carbon in fine-root litter of one tree; mean rate over the time step. Per tree; conversion to an area needs a stand density (a mapping).
+    kind: material_transfer
+    unit: kg C tree-1 d-1
+    time_support: step_mean
+    space_support: [site]
+    material: C
+
+  mycorrhiza_litter_carbon_per_tree:
+    definition: Carbon in ectomycorrhizal mycelium litter of one tree; mean rate over the time step. Per tree; conversion to an area needs a stand density (a mapping).
+    kind: material_transfer
+    unit: kg C tree-1 d-1
+    time_support: step_mean
+    space_support: [site]
+    material: C
+
+  symbiont_carbon_per_tree:
+    definition: Carbon (non-structural sugar) allocated by one tree to its belowground symbionts (root-associated, mainly ectomycorrhizal fungi), leaving the tree; mean rate over the time step (Schiestl-Aalto et al. 2019, https://doi.org/10.3389/ffgc.2019.00017, eq. 9). Per tree; conversion to an area needs a stand density (a mapping).
+    kind: material_transfer
+    unit: kg C tree-1 d-1
+    time_support: step_mean
+    space_support: [site]
+    material: C

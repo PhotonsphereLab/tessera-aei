@@ -1,0 +1,232 @@
+# Registry entry for CASSIA (Schiestl-Aalto et al. 2015, https://doi.org/10.1111/nph.13275): a
+# daily tree-level carbon allocation and growth model of Scots pine. Metadata only; CASSIA is an R
+# package installed from https://github.com/PhotonsphereLab/CASSIA at a pinned commit (D-026, D-068)
+# and called through Rscript (one run per experiment; one-way coupling, D-071). Verified commit 3a325df, a
+# PROVISIONAL development pin (D-083; branch tree-density-input of the user's fork, proposed to the author as
+# josimms/CASSIA pull request 13): 3a325df = 169b1bd (tag tessera-dev-2026-12-08) merged with the author's 853f393
+# (2026-12-08: N-uptake unit fix, mycorrhiza turnover from stand age, law of the minimum, N transfer on nitrogen;
+# new table rows stand_planting_year, mycorrhiza_N_half_saturation; no argument changed; only mycorrhiza outputs
+# change in the before/after check). 169b1bd brought:
+# our no_trees input (D-076), live-tissue N (D-080), complete bundled weather with validate_weather_data()
+# (D-082) and the built-in 20-year fixed-size spin-up (1c47c96, D-085), merged with the author's ORCHIMIC
+# branch 09679cf (D-088: leaf_area_from_leaf_mass, mycorrhiza growth/turnover/N balance, N parameters in kg N per
+# kg C, no_trees and nitrogen_balance0 as parameter-table rows, trees_grow removed). Our no_trees argument
+# overrides the table row. Checked before/after against 90224f2.
+#
+# Defaults: the CASSIA author's ORCHIMIC-feeding set-up (pCASSIA_ORCHIMIC PROJECT_INSTRUCTIONS.md,
+# pipe_model_correction = TRUE set through its individual switches: leaf_mass_correction, root_leaf_correction,
+# height_diameter_correction, leaf_area_from_leaf_mass, growth_proxy_height = FALSE; D-088) with year-to-year
+# carry-over (D-071). Before 2026-12-08: her notebook set-up with Tian fAPAR and no root correction (D-073);
+# still available through the recipe (fapar_tian, root_leaf_correction, leaf_area_from_leaf_mass). CASSIA has no published
+# reference application with these settings yet, so "validated" here means "decided for the
+# coupling", not "evaluated" (the author is still correcting the needle magnitudes; I-032).
+#
+# Every argument of CASSIA_cpp() is set explicitly by the framework: recipe options below, fixed
+# settings for everything else (package defaults at the verified commit). Any CASSIA change that
+# adds, renames or changes an argument or default must update this file (D-033).
+
+version: 1
+implementation: cassia
+description: >
+  CASSIA, carbon allocation sink-source interaction model of a Scots pine tree (daily; per tree),
+  standard path CASSIA_cpp() -> CASSIA_yearly(). Litter outputs are kg C per tree per day.
+verified_against:
+  repository: PhotonsphereLab/CASSIA
+  commit: 3a325dfc93b1ce941537b7219987dabb8903938c
+
+roles: [vegetation_dynamics]
+
+time_steps: [P1D]
+time_step_assumptions:
+  - location: R/CASSIA_cpp.R (weather checks)
+    assumption: one weather row per day, complete calendar years without gaps
+  - location: src/CASSIA.cpp (year and day loops)
+    assumption: model step is one day; leap years from the calendar
+  - location: R/CASSIA_cpp.R (CASSIA_SPINUP_YEARS = 20)
+    assumption: every run is preceded by a 20-year spin-up at fixed tree size on the first 10 years of the weather repeated; outputs cover only the weather given
+
+configurations:
+  standard:
+    native_name: CASSIA_yearly
+    compartments: []                       # a tree model: no soil compartments
+    provides: [needle_litter_carbon_per_tree, needle_litter_nitrogen_per_tree,
+               cone_litter_carbon_per_tree, root_litter_carbon_per_tree,
+               mycorrhiza_litter_carbon_per_tree, symbiont_carbon_per_tree]
+    known_issues:
+      - >-
+        stand density: no_trees (trees ha-1, divides stand GPP per tree) is not a fixed setting: the
+        adapter passes the stand_density of the transfer mapping that uses CASSIA's outputs (1,117 at
+        Hyytiala, D-071), so CASSIA and the per-area conversion use one value (D-076). A CASSIA run
+        without such a transfer is refused until a site-level density exists (Q-027).
+      - >-
+        not calibrated for the coupling settings: with the inventory tree (D-091) and 1,117 trees ha-1,
+        needle litter ~0.75 of the traps, fine roots ~1.5 x and mycorrhiza ~26 x the measurements, GPP
+        ~1.1-1.2 x ICOS (analysis doc §21.1); N uptake far too high, so N never limits growth (the author's
+        open task)
+      - >-
+        weather: use the complete SMEAR II weather (cassia-hyde-weather-smear, D-082); CASSIA stops on
+        missing drivers.
+      - >-
+        stand density with leaf_area_from_leaf_mass: LAI = leaf area per tree x no_trees, so the density also
+        sets the canopy and GPP; the initial tree must match the density (D-091; analysis doc §21).
+
+# CASSIA reads its own driver dataset (implementation drivers); it requires nothing from other roles.
+requires: []
+
+# Not declared until a run can be saved and restored (R4): CASSIA starts from its site initial
+# values in each run.
+states: []
+
+recipe:
+  photosynthesis_as_input:
+    kind: choice
+    allowed: ["true", "false"]
+    default: "false"
+    native: photosynthesis_as_input
+    notes: GPP read from the weather column P; the 2005-2023 Hyytiala weather has no P (D-071)
+  preles:
+    kind: choice
+    allowed: ["true", "false"]
+    default: "true"
+    native: preles
+    notes: photosynthesis from PRELES (needed without a GPP column)
+  phydro:
+    kind: choice
+    allowed: ["true", "false"]
+    default: "false"
+    native: phydro
+  storage_reset:
+    kind: choice
+    allowed: ["true", "false"]
+    default: "false"
+    native: storage_reset
+    notes: false = sugar storage carries over between years (D-071)
+  soil_water_reset:
+    kind: choice
+    allowed: ["true", "false"]
+    default: "false"
+    native: soil_water_reset
+    notes: false = PRELES soil water, snow and canopy water carry over between years (D-071)
+  leaf_mass_correction:
+    kind: choice
+    allowed: ["true", "false"]
+    default: "true"
+    native: leaf_mass_correction
+    notes: the author's new needle-litter mechanism (skew-normal timing fitted to Hyytiala traps) (D-069)
+  growth_proxy_height:
+    kind: choice
+    allowed: ["true", "false"]
+    default: "false"
+    native: growth_proxy_height
+    notes: false = needle growth references last year's ring width (the author's current runs) (D-069)
+  cone_turnover:
+    kind: choice
+    allowed: ["true", "false"]
+    default: "true"
+    native: cone_turnover
+    notes: cone litter (masting cycle); output for comparison only in B1 (D-069)
+  root_turnover:
+    kind: choice
+    allowed: ["true", "false"]
+    default: "true"
+    native: root_turnover
+    notes: fine-root and mycorrhiza litter; output for comparison only in B1 (root_turnover_years = 3 is a placeholder)
+  root_leaf_correction:
+    kind: choice
+    allowed: ["true", "false"]
+    default: "true"
+    native: root_leaf_correction
+    notes: Makela & Valentine (2020) pipe-model control of fine roots (alpha_r 0.47, tau_R); author's ORCHIMIC set-up (D-088)
+  leaf_area_from_leaf_mass:
+    kind: choice
+    allowed: ["true", "false"]
+    default: "true"
+    native: leaf_area_from_leaf_mass
+    notes: fAPAR from the tree's own leaf mass (LAI = leaf area x no_trees); takes priority over fAPAR_Tian; author's ORCHIMIC set-up (D-088)
+  needle_mass_grows:
+    kind: choice
+    allowed: ["true", "false"]
+    default: "true"
+    native: needle_mass_grows
+    notes: needle mass updated each year from the Repola allometry (author's set-up, D-073)
+  height_diameter_correction:
+    kind: choice
+    allowed: ["true", "false"]
+    default: "true"
+    native: height_diameter_correction
+    notes: height growth damped toward the height:diameter ratio (Makela 1999, eqn 28) (author's set-up, D-073)
+  fapar_tian:
+    kind: choice
+    allowed: ["true", "false"]
+    default: "false"
+    native: fAPAR_Tian
+    notes: fAPAR from Tian et al. instead of the weather column (D-073); ignored when leaf_area_from_leaf_mass is true, so false in the author's ORCHIMIC set-up (D-088)
+
+fixed_settings:
+  storage_grows: {value: "false"}
+  LN_estim: {value: "true"}
+  mN_varies: {value: "true"}
+  LD_estim: {value: "true"}
+  sD_estim_T_count: {value: "false"}
+  LH_estim: {value: "true"}
+  soil_moisture_effect_on_shoot: {value: "false"}
+  soil_moisture_effect_on_needles: {value: "false"}
+  soil_moisture_effect_on_diameter: {value: "false"}
+  growth_decreases: {value: "false"}
+  pipe_model_correction: {value: "false"}
+  phloem_trigger: {value: "false"}
+  mycorrhiza: {value: "true"}
+  root_as_Ding: {value: "true"}
+  organ_level_sugar: {value: "false"}
+  myco_model: {value: "false"}
+  xylogenesis: {value: "false"}
+  environment_effect_xylogenesis: {value: "false"}
+  photoparameters: {value: "3"}
+  temp_rise: {value: "false"}
+  drought: {value: "false"}
+  Rm_acclimation: {value: "true"}
+  CASSIA_graphs: {value: "false", notes: "no plotting in framework runs (package default TRUE)"}
+  etmodel: {value: "false"}
+  LOGFLAG: {value: "false"}
+  s.D0: {value: "79"}
+  s.H0: {value: "1"}
+  growth_photo_coef: {value: "1"}
+  needle_mass_in: {value: "0", notes: "author's set-up (D-073): with needle_mass_grows the initial needle mass comes from the Repola allometry (package default 4.467638 kg C per tree)"}
+  Throughfall: {value: "1"}
+  nitrogen_change: {value: "false"}
+  nitrogen_contrast: {value: "false"}
+  surplus_c: {value: "false"}
+  soil: {value: "false"}
+  ecoevolutionary: {value: "false"}
+  tests: {value: "false"}
+  site: {value: "Hyde", notes: "CASSIA's parameter tables for Hyytiala"}
+  parameter_tables: {value: "initialize_parameters", notes: "not a CASSIA_cpp argument: the driver builds pPREL (with N_parameters), parameters, sperling and Throughfall with CASSIA::initialize_parameters(calibration = FALSE), as the author's notebooks, then sets the parameterisation's site values; 'package' = CASSIA_cpp's own defaults (D-073)"}
+
+native_switches:
+  configuration: [soil, ecoevolutionary]
+  recipe: [photosynthesis_as_input, preles, phydro, storage_reset, soil_water_reset,
+           leaf_mass_correction, growth_proxy_height, cone_turnover, root_turnover,
+           needle_mass_grows, height_diameter_correction, fAPAR_Tian, root_leaf_correction,
+           leaf_area_from_leaf_mass]
+  parameters: [GPP_ref_in, ratio_sugar, tau.myco, tau.t.needles, tau.t.phloem, tau.t.roots,
+               tau.t.xylem.sh, tau.t.xylem.st, ratios, parameters, parameters_R_in, common, sperling,
+               repo, pPREL, phydro_param, driver_N, driver_H, driver_D, s.D0, s.H0,
+               growth_photo_coef, needle_mass_in, Throughfall, photoparameters]
+  site_derived: [site, no_trees]
+  input_data: [weather, trenching_year]
+  experimental_only: [storage_grows, LN_estim, mN_varies, LD_estim, sD_estim_T_count, LH_estim,
+                      soil_moisture_effect_on_shoot, soil_moisture_effect_on_needles,
+                      soil_moisture_effect_on_diameter, growth_decreases,
+                      pipe_model_correction, phloem_trigger, mycorrhiza, root_as_Ding,
+                      organ_level_sugar, myco_model, xylogenesis, environment_effect_xylogenesis,
+                      temp_rise, drought, Rm_acclimation, etmodel, LOGFLAG, nitrogen_change,
+                      nitrogen_contrast, surplus_c]
+  unused: [CASSIA_graphs, tests, .return_run]
+
+# CASSIA's parameter tables are built by the driver (fixed setting parameter_tables); the
+# parameterisation gives the site values the author sets on top (column "Hyde" of parameters_test):
+# initial tree height h0 and diameter D0, the GPP reference GPP_mean / GPP_initial, and the share of
+# photosynthesis allocated to belowground symbionts growth.myco (to be calibrated, D-075). Each run
+# records the tables actually used (sources/cassia/parameters.csv). A full framework parameterisation
+# comes with the CASSIA calibration (Q-027).
+parameters: [h0, D0, GPP_mean, GPP_initial, growth.myco]

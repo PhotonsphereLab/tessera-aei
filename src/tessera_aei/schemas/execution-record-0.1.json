@@ -1,0 +1,335 @@
+{
+  "$defs": {
+    "CompartmentInitialisation": {
+      "additionalProperties": false,
+      "description": "What the initialisation actually did in one compartment.",
+      "properties": {
+        "executed_years": {
+          "minimum": 0,
+          "title": "Executed Years",
+          "type": "integer"
+        },
+        "final_relative_change": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Final Relative Change"
+        },
+        "last_year_mean_flux": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Year Mean Flux"
+        },
+        "seconds": {
+          "minimum": 0,
+          "title": "Seconds",
+          "type": "number"
+        },
+        "stopped_early": {
+          "title": "Stopped Early",
+          "type": "boolean"
+        },
+        "warnings": {
+          "items": {
+            "$ref": "#/$defs/WarningSummary"
+          },
+          "title": "Warnings",
+          "type": "array"
+        }
+      },
+      "required": [
+        "executed_years",
+        "stopped_early",
+        "seconds"
+      ],
+      "title": "CompartmentInitialisation",
+      "type": "object"
+    },
+    "InitialisationOutcome": {
+      "additionalProperties": false,
+      "description": "Initialisation of one implementation: per-compartment outcome and the checkpoint used.",
+      "properties": {
+        "checkpoint": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Checkpoint"
+        },
+        "compartments": {
+          "additionalProperties": {
+            "$ref": "#/$defs/CompartmentInitialisation"
+          },
+          "minProperties": 1,
+          "title": "Compartments",
+          "type": "object"
+        },
+        "inherited_from": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Inherited From"
+        },
+        "method": {
+          "enum": [
+            "fixed_duration",
+            "convergence",
+            "checkpoint"
+          ],
+          "title": "Method",
+          "type": "string"
+        },
+        "reused_checkpoint": {
+          "default": false,
+          "title": "Reused Checkpoint",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "method",
+        "compartments"
+      ],
+      "title": "InitialisationOutcome",
+      "type": "object"
+    },
+    "SimulationOutcome": {
+      "additionalProperties": false,
+      "description": "What the simulation step did.",
+      "properties": {
+        "days": {
+          "minimum": 0,
+          "title": "Days",
+          "type": "integer"
+        },
+        "input_transition": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object"
+          },
+          "title": "Input Transition",
+          "type": "object"
+        },
+        "seconds": {
+          "minimum": 0,
+          "title": "Seconds",
+          "type": "number"
+        },
+        "warnings": {
+          "items": {
+            "$ref": "#/$defs/WarningSummary"
+          },
+          "title": "Warnings",
+          "type": "array"
+        }
+      },
+      "required": [
+        "days",
+        "seconds"
+      ],
+      "title": "SimulationOutcome",
+      "type": "object"
+    },
+    "WarningSummary": {
+      "additionalProperties": false,
+      "description": "A warning raised while running, counted by message, category and code location.",
+      "properties": {
+        "category": {
+          "title": "Category",
+          "type": "string"
+        },
+        "count": {
+          "minimum": 1,
+          "title": "Count",
+          "type": "integer"
+        },
+        "location": {
+          "title": "Location",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "message",
+        "category",
+        "location",
+        "count"
+      ],
+      "title": "WarningSummary",
+      "type": "object"
+    }
+  },
+  "$id": "tessera-aei/execution-record-0.1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "continued_from": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Continued From"
+    },
+    "environment": {
+      "additionalProperties": true,
+      "title": "Environment",
+      "type": "object"
+    },
+    "error": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Error"
+    },
+    "finished": {
+      "format": "date-time",
+      "title": "Finished",
+      "type": "string"
+    },
+    "initialisation": {
+      "patternProperties": {
+        "^[a-z][a-z0-9_]*$": {
+          "$ref": "#/$defs/InitialisationOutcome"
+        }
+      },
+      "title": "Initialisation",
+      "type": "object"
+    },
+    "outputs": {
+      "additionalProperties": {
+        "pattern": "^sha256:[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "title": "Outputs",
+      "type": "object"
+    },
+    "resolved_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Resolved Digest",
+      "type": "string"
+    },
+    "run_id": {
+      "minLength": 1,
+      "title": "Run Id",
+      "type": "string"
+    },
+    "saved_states": {
+      "additionalProperties": {
+        "additionalProperties": {
+          "type": "string"
+        },
+        "type": "object"
+      },
+      "title": "Saved States",
+      "type": "object"
+    },
+    "schema_version": {
+      "const": "0.1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "simulation": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SimulationOutcome"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "sources": {
+      "patternProperties": {
+        "^[a-z][a-z0-9_]*$": {
+          "additionalProperties": true,
+          "type": "object"
+        }
+      },
+      "title": "Sources",
+      "type": "object"
+    },
+    "started": {
+      "format": "date-time",
+      "title": "Started",
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "success",
+        "failure"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "transfers": {
+      "patternProperties": {
+        "^[a-z][a-z0-9_]*$": {
+          "additionalProperties": true,
+          "type": "object"
+        }
+      },
+      "title": "Transfers",
+      "type": "object"
+    },
+    "warnings": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "run_id",
+    "resolved_digest",
+    "status",
+    "started",
+    "finished",
+    "environment"
+  ],
+  "title": "ExecutionRecord",
+  "type": "object"
+}

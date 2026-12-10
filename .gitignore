@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+
+# Folders the framework needs but whose contents are not published (D-097).
+# Everything inside is ignored except the README, so a new file there is private by default.
+/dependencies/*
+!/dependencies/README.md
+/experiments/*
+!/experiments/README.md
+/catalogue/*
+!/catalogue/README.md
+/data/*
+!/data/README.md
+/runs/*
+!/runs/README.md
