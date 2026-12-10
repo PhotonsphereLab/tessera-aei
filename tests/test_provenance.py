@@ -1,5 +1,9 @@
 import hashlib
 import json
+import shutil
+import subprocess
+
+import pytest
 
 from tessera_aei import provenance
 
@@ -46,3 +50,49 @@ def test_write_json_is_deterministic(tmp_path):
     assert p1.read_bytes() == p2.read_bytes()
     assert b"\r\n" not in p1.read_bytes()
     assert json.loads(p1.read_text(encoding="utf-8")) == {"a": [1, 2], "b": 1}
+
+
+# --- framework_source: the git state of the running TESSERA-AEI code ---------------------------------------------
+
+needs_git = pytest.mark.skipif(shutil.which("git") is None, reason="git not available")
+
+
+def _git(repo, *args):
+    subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *args],
+                   check=True, capture_output=True)
+
+
+def _framework_tree(root):
+    package = root / "src" / "tessera_aei"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text("")
+    (root / "pyproject.toml").write_text("[project]\nname = 'x'\n")
+    return package
+
+
+@needs_git
+def test_framework_source_reports_commit_and_dirty_flag(tmp_path):
+    package = _framework_tree(tmp_path)
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "commit", "-q", "-m", "first")
+    state = provenance.framework_source(package)
+    assert len(state["commit"]) == 40 and state["dirty"] is False and state["remote"] is None
+    (package / "new.py").write_text("x = 1\n")
+    assert provenance.framework_source(package)["dirty"] is True
+
+
+@needs_git
+def test_framework_source_is_none_outside_its_own_repository(tmp_path):
+    package = _framework_tree(tmp_path / "copy")
+    assert provenance.framework_source(package) is None                     # not a git working copy
+    _git(tmp_path, "init", "-q")                                             # inside another repository
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "commit", "-q", "-m", "first")
+    assert provenance.framework_source(package) is None
+
+
+def test_framework_source_is_none_for_an_installed_layout(tmp_path):
+    package = tmp_path / "site-packages" / "tessera_aei"
+    package.mkdir(parents=True)
+    assert provenance.framework_source(package) is None

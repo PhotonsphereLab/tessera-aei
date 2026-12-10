@@ -108,6 +108,27 @@ def git_commit_of(repo: Path, ref: str) -> str | None:
         return None
 
 
+def framework_source(package_dir: Path | None = None) -> dict | None:
+    """Git state of the TESSERA-AEI code that is running (commit, branch, remote, dirty), or ``None``.
+
+    Only when the package is run from its own repository (``<root>/src/tessera_aei`` with ``<root>`` the top of a
+    git working copy and holding ``pyproject.toml``), so an installed copy inside some other repository is never
+    reported as the framework's.
+    """
+    package_dir = Path(package_dir or Path(__file__).resolve().parent)
+    root = package_dir.parent.parent
+    if package_dir.parent.name != "src" or not (root / "pyproject.toml").is_file():
+        return None
+    try:
+        top = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"],
+                             capture_output=True, text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    if not top or Path(top).resolve() != root.resolve():
+        return None
+    return git_state(root)
+
+
 def environment_snapshot(packages: tuple[str, ...] = ("numpy", "pandas", "scipy")) -> dict:
     """Interpreter, platform and installed versions of the named packages."""
     versions = {}

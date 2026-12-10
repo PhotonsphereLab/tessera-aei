@@ -961,7 +961,8 @@ def calibrate(cal: CalibrationSpecification, catalogue: Catalogue, model_dirs: d
     record = CalibrationRecord(
         schema_version=SCHEMA_VERSION, run_id=run_id, resolved_digest=digest, status=status, started=started,
         finished=datetime.now(timezone.utc).replace(microsecond=0),
-        environment={"tessera_aei": __version__, **provenance.environment_snapshot()}, workers=workers,
+        environment={"tessera_aei": __version__, "tessera_aei_source": provenance.framework_source(),
+                     **provenance.environment_snapshot()}, workers=workers,
         sampler=sampler_info, posterior=posterior, point_estimate=point, anchor=anchor_info,
         parameterisation=param_info, outputs=outputs, error=error)
     records.write_record(record, run_dir / "calibration-record.json")

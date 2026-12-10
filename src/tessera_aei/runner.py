@@ -157,7 +157,8 @@ def run_experiment(spec: ExperimentSpecification, catalogue: Catalogue, model_di
     record = records.ExecutionRecord(
         schema_version="0.1", run_id=run_id, resolved_digest=digest,
         status="failure" if error else "success", started=started, finished=finished,
-        environment={"tessera_aei": __version__, **provenance.environment_snapshot()},
+        environment={"tessera_aei": __version__, "tessera_aei_source": provenance.framework_source(),
+                     **provenance.environment_snapshot()},
         initialisation=initialisation, simulation=simulation_outcome,
         warnings=list(resolved.warnings), outputs=files, error=error, saved_states=saved_files,
         sources=source_records, transfers=transfer_records,
@@ -209,5 +210,5 @@ def evaluate_existing(run_dir: Path, catalogue: Catalogue) -> Path:
     evaluation.evaluate_run(spec, catalogue, run_dir, target,
                             {"experiment": spec.identity.id, "resolved_digest": record.resolved_digest,
                              "run_id": record.run_id, "evaluated": started.isoformat(),
-                             "tessera_aei": __version__})
+                             "tessera_aei": __version__, "tessera_aei_source": provenance.framework_source()})
     return target / "evaluation.json"

@@ -423,6 +423,11 @@ A new run never overwrites an earlier one.
 - **Execution record**: run id, start and end, environment, spin-up outcome per compartment (§11),
   simulation days, time and warnings, the input step between spin-up and run (ORCHIMIC: litter,
   g C m-2 yr-1), the digest of every output file, status and error.
+- **Environment** (Execution and Calibration Records, re-evaluations): the TESSERA-AEI version
+  (`tessera_aei`), the framework code that ran (`tessera_aei_source`: commit, branch, remote and `dirty` =
+  uncommitted changes; `null` when the package does not run from its own git repository, e.g. an installed
+  copy), Python, platform and package versions. The framework's own uncommitted changes are recorded, not
+  refused; commit before runs meant to be kept.
 
 **Outputs.** One CSV per request: a period column (`date`, `month` or `year`) and one column per
 compartment (compartment ids), `profile` (sum over compartments) or, for a transfer, the
