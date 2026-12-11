@@ -5,6 +5,12 @@ All notable changes to TESSERA-AEI. Dates are YYYY-MM-DD.
 ## [Unreleased]
 
 ### Added
+- 2026-12-11 — Command `install FILE... [--dependencies DIR]` (module `install`): installs the pinned model versions
+  into the dependencies folder (one managed copy per repository, moved to the pin; never discards uncommitted work
+  or local commits) and runs the adapter's step (CASSIA: R package built into `R-library` with RemoteSha, missing
+  CRAN dependencies installed). `run` and `calibrate` take models from the dependencies folder when `--model` is not
+  given (`--dependencies`, default `dependencies`) and print the install command when a model is missing or at
+  another version; CASSIA's R library defaults to `R-library` next to its copy.
 - 2026-12-10 — Logo in the README; logo and icon in `docs/images/` (web-sized copies of the definitive design).
 - 2026-12-10 — Records store the git state of the framework code that ran (`environment.tessera_aei_source`:
   commit, branch, remote, dirty; `null` outside its own repository) in Execution and Calibration Records and in

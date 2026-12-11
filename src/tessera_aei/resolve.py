@@ -32,7 +32,7 @@ def source_problems(spec: ExperimentSpecification, model_dirs: dict[str, Path],
     for name, use in spec.implementations.items():
         directory = model_dirs.get(name)
         if directory is None:
-            out.append(f"{name}: no model working copy given (--model {name}=PATH)")
+            out.append(f"{name}: no model working copy (none in the dependencies folder, none given with --model {name}=PATH)")
             continue
         state = provenance.git_state(Path(directory))
         if state is None:

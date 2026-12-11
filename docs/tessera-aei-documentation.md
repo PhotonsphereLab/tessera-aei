@@ -59,9 +59,10 @@ Commands below are run from the repository root. The folders `dependencies/` (mo
 
 | Command | What it does |
 |---|---|
-| `python -m tessera_aei run FILE --catalogue DIR --model NAME=PATH [--runs DIR] [--allow-uncommitted] [--save-state DATE ...] [--continue-from STATE_FILE]` | Runs an experiment (§13): checks and resolves it, runs the spin-up (reusing a saved one when identical) and the simulation, and writes records and outputs under `--runs` (default `runs`). `--model` gives the working copy of each model's repository, e.g. `--model orchimic=dependencies/pORCHIMIC`. Example, from `development`: `python -m tessera_aei run experiments/orchimic-hyytiala/two-layer-historical.yaml --catalogue catalogue --model orchimic=dependencies/pORCHIMIC`. `--save-state DATE` saves the complete state at the start of DATE; `--continue-from RUN/states/DATE.npz` continues the same experiment from it (§16). |
+| `python -m tessera_aei install FILE... [--dependencies DIR]` | Installs the model versions the experiments (or calibrations) pin into the dependencies folder (default `dependencies`): one managed copy per model repository, cloned from GitHub and moved to the pinned version (branch, tag or commit), with its submodules; then the model's own step (CASSIA: built into `DIR/R-library` with the commit recorded, after installing missing CRAN dependencies). Refuses, without changing anything, a copy with uncommitted changes or local commits the pinned branch lacks, a copy of another repository, and experiments that pin two versions of one model. Private repositories (ORCHIMIC) need your access. `TESSERA_AEI_GIT_BASE` replaces `https://github.com`. |
+| `python -m tessera_aei run FILE --catalogue DIR [--model NAME=PATH ...] [--dependencies DIR] [--runs DIR] [--allow-uncommitted] [--save-state DATE ...] [--continue-from STATE_FILE]` | Runs an experiment (§13): checks and resolves it, runs the spin-up (reusing a saved one when identical) and the simulation, and writes records and outputs under `--runs` (default `runs`). Each model is taken from its copy in the dependencies folder (`--dependencies`, default `dependencies`; put there by `install`); `--model NAME=PATH` uses another working copy instead, e.g. a development copy. If a model is missing or not at the pinned version, the run stops and prints the `install` command. Example: `python -m tessera_aei run experiments/orchimic-hyytiala/two-layer-historical.yaml --catalogue catalogue`. `--save-state DATE` saves the complete state at the start of DATE; `--continue-from RUN/states/DATE.npz` continues the same experiment from it (§16). |
 | `python -m tessera_aei evaluate RUN_FOLDER --catalogue DIR` | Evaluates a finished run again (§14) without rerunning it; checks that its outputs and the benchmark data are unchanged; writes `RUN_FOLDER/evaluations/<time>/evaluation.json`. |
-| `python -m tessera_aei calibrate FILE... --catalogue DIR --model NAME=PATH [--runs DIR] [--workers N] [--resume RUN_FOLDER] [--allow-uncommitted]` | Runs calibrations (§15). Several files run in dependency order (a two-layer calibration that takes shared parameters from single-layer runs after it). `--workers N` evaluates candidates in N processes (same result for any N). `--resume` continues a stopped run exactly. Writes the chain, posterior summary, record and a proposed parameter set under `--runs`. |
+| `python -m tessera_aei calibrate FILE... --catalogue DIR [--model NAME=PATH ...] [--dependencies DIR] [--runs DIR] [--workers N] [--resume RUN_FOLDER] [--allow-uncommitted]` | Runs calibrations (§15). Several files run in dependency order (a two-layer calibration that takes shared parameters from single-layer runs after it). `--workers N` evaluates candidates in N processes (same result for any N). `--resume` continues a stopped run exactly. Writes the chain, posterior summary, record and a proposed parameter set under `--runs`. |
 | `python -m tessera_aei validate FILE... [--catalogue DIR]` | Checks one or more experiment files: structure (§6.11), compatibility with the registered models (§6.12) and, with `--catalogue`, with the data catalogue (§9). Prints `OK` with the experiment id, its fingerprint (digest) and number of days (and any warnings), or `INVALID` with each problem. Example: `python -m tessera_aei validate experiments/orchimic-hyytiala/*.yaml --catalogue catalogue` |
 
 ## 5. Key ideas
@@ -393,7 +394,7 @@ Cost: about 9 s (single-layer) and 18 s (two-layer) for 1996–2026.
 ## 13. Running an experiment
 
 ```bash
-python -m tessera_aei run experiments/orchimic-hyytiala/two-layer-historical.yaml --catalogue catalogue --model orchimic=dependencies/pORCHIMIC
+python -m tessera_aei run experiments/orchimic-hyytiala/two-layer-historical.yaml --catalogue catalogue
 ```
 
 Steps: check (structure, models, catalogue) → **resolve** → spin-up → simulation → outputs →
@@ -581,15 +582,14 @@ with the CASSIA author's updates up to 853f393; proposed to her as pull request 
 for development and discussion, not final results. The paper runs use a version tagged by the CASSIA author once
 our contributions are merged. Before: 169b1bd (2026-12-08; only the mycorrhiza differs), 90224f2 (2026-11-29).
 
-**Setup.** CASSIA must be installed in an R library (`dependencies/R-library`) from the pinned commit,
-with the commit recorded in the installed package's DESCRIPTION as `RemoteSha` / `RemoteRepo` (the run
-refuses another one); a framework install command is planned. Then set:
+**Setup.** `install` puts both models in `dependencies/` and builds CASSIA into `dependencies/R-library`
+with the pinned commit recorded in the installed package's DESCRIPTION as `RemoteSha` / `RemoteRepo` (the run
+refuses another one). The run finds that library by itself (`TESSERA_AEI_R_LIBRARY` overrides it):
 
 ```bash
-export TESSERA_AEI_R_LIBRARY=dependencies/R-library        # the library holding CASSIA
 export TESSERA_AEI_RSCRIPT="C:/Program Files/R/R-4.6.1/bin/Rscript.exe"   # if Rscript is not on the PATH
-python -m tessera_aei run experiments/orchimic-cassia-hyytiala/single-layer-needles.yaml \
-    --catalogue catalogue --model orchimic=dependencies/pORCHIMIC --model cassia=dependencies/CASSIA
+python -m tessera_aei install experiments/orchimic-cassia-hyytiala/single-layer-needles.yaml
+python -m tessera_aei run experiments/orchimic-cassia-hyytiala/single-layer-needles.yaml --catalogue catalogue
 ```
 
 **In the experiment file** (examples: `experiments/orchimic-cassia-hyytiala/single-layer-needles.yaml`,
