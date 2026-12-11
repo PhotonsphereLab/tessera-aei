@@ -13,8 +13,31 @@ once the data module builds the input data from the original public downloads.
 
 **Development team:**
 - Photonsphere Lab (https://ismaellozano.eu/photonspherelab/).
-- Contact person: Ismael L. Lozano (ismael.lozano@helsinki.fi).
+- Contact person: Ismael L. Lozano (https://ismaellozano.eu/contact/).
 
+
+## Getting started
+
+Needs Python ≥ 3.11 and git; experiments with CASSIA also need R (`Rscript` on the PATH, or set
+`TESSERA_AEI_RSCRIPT`). All commands run from the repository folder.
+
+```bash
+git clone https://github.com/PhotonsphereLab/tessera-aei.git
+cd tessera-aei
+pip install -e .                                                    # the framework
+
+python -m tessera_aei install experiments/EXPERIMENT.yaml           # the models it pins, into dependencies/
+python -m tessera_aei validate experiments/EXPERIMENT.yaml --catalogue catalogue
+python -m tessera_aei run experiments/EXPERIMENT.yaml --catalogue catalogue   # results in runs/
+```
+
+`install` puts each model at the exact version the experiment pins; `run` refuses any other version.
+
+## Experiments
+
+An experiment is a YAML file in `experiments/`: which models (and versions) fill which roles, which data from
+the catalogue, the period, initialisation, outputs and evaluations. How to write one: `experiments/README.md`;
+every field and allowed value: [documentation](docs/tessera-aei-documentation.md).
 
 ## Process models
 
