@@ -11,6 +11,11 @@ independently versioned implementations of scientific roles.
 files, the data catalogue and the data are not published here yet. Experiments become runnable for everyone
 once the data module builds the input data from the original public downloads.
 
+**Development team:**
+- Photonsphere Lab (https://ismaellozano.eu/photonspherelab/).
+- Contact person: Ismael L. Lozano (ismael.lozano@helsinki.fi).
+
+
 ## Process models
 
 Process models are not part of this repository. They are installed from their own repositories at pinned
