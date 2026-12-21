@@ -21,6 +21,9 @@ All notable changes to TESSERA-AEI. Dates are YYYY-MM-DD.
   accounting (`accounting_by_category`); input checks for `source_quantities`.
 
 ### Changed
+- 2026-12-21 — CASSIA registry known issues describe the data-derived start tree (D-101: whole-stand basal-area
+  mean diameter at 1,117 trees ha⁻¹, measured pine height/diameter ratio) and its results; the documentation's
+  example parameterisation is `cassia-hyde-notebook` v4 (h0 14.8 m, D0 0.159 m).
 - 2026-12-10 — Repository layout (D-097): unit tests in `tests/`, documentation in `docs/`, licence GPL-3.0
   (`LICENSE`, `pyproject.toml`); the folders the framework needs (`dependencies/`, `experiments/`, `catalogue/`,
   `data/`, `runs/`) live in the repository with only a README published. README states the development status.

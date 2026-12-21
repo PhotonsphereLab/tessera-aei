@@ -600,10 +600,11 @@ python -m tessera_aei run experiments/orchimic-cassia-hyytiala/single-layer-need
   `drivers: [cassia-hyde-weather-smear]` (CASSIA's weather with measured SMEAR II PAR and soil drivers,
   gaps filled; D-082, since 2026-11-29; before: `cassia-hyde-weather-smear-par`, whose missing soil drivers
   switch CASSIA's root growth off in most years);
-  `parameterisations.cassia: {id: cassia-hyde-notebook, version: 3}` (initial tree h0 15.3 m, D0 0.141 m
-  from the stand inventories for 1,117 trees ha⁻¹, D-091; GPP_mean, GPP_initial; growth.myco, the share of
-  photosynthesis sent to mycorrhiza, to be calibrated, D-075). `cassia-hyde-650` v1 has the inventory tree
-  for 650 trees ha⁻¹ (density comparison, D-088);
+  `parameterisations.cassia: {id: cassia-hyde-notebook, version: 4}` (initial tree h0 14.8 m, D0 0.159 m:
+  the basal-area mean diameter of the whole stand at 1,117 trees ha⁻¹ and the measured pine height/diameter
+  ratio, D-101; before: v3, 15.3 m and 0.141 m, D-091; GPP_mean, GPP_initial; growth.myco, the share of
+  photosynthesis sent to mycorrhiza, to be calibrated, D-075). `cassia-hyde-650` v2 has the pine tree for
+  650 trees ha⁻¹ (h0 16.9 m, D0 0.181 m; density comparison, D-088);
 - CASSIA's settings are the registry defaults (`registry/cassia.yaml`): the author's ORCHIMIC-feeding
   set-up (D-088): `leaf_mass_correction`, `root_leaf_correction`, `height_diameter_correction`,
   `leaf_area_from_leaf_mass` (fAPAR from the tree's own leaf mass), `needle_mass_grows` on;

@@ -59,16 +59,17 @@ configurations:
         Hyytiala, D-071), so CASSIA and the per-area conversion use one value (D-076). A CASSIA run
         without such a transfer is refused until a site-level density exists (Q-027).
       - >-
-        not calibrated for the coupling settings: with the inventory tree (D-091) and 1,117 trees ha-1,
-        needle litter ~0.75 of the traps, fine roots ~1.5 x and mycorrhiza ~26 x the measurements, GPP
-        ~1.1-1.2 x ICOS (analysis doc §21.1); N uptake far too high, so N never limits growth (the author's
-        open task)
+        not calibrated for the coupling settings: with the data-derived whole-stand tree (D-101) and 1,117
+        trees ha-1, needle litter ~1.0 of the traps, fine roots ~1.9 x and mycorrhiza ~27 x the measurements,
+        GPP ~1.1-1.3 x ICOS, maximum LAI ~6.7; height grows too fast and diameter slightly too slowly against
+        the inventories (analysis doc §26); N uptake far too high, so N never limits growth (the author's open
+        task)
       - >-
         weather: use the complete SMEAR II weather (cassia-hyde-weather-smear, D-082); CASSIA stops on
         missing drivers.
       - >-
         stand density with leaf_area_from_leaf_mass: LAI = leaf area per tree x no_trees, so the density also
-        sets the canopy and GPP; the initial tree must match the density (D-091; analysis doc §21).
+        sets the canopy and GPP; the initial tree must match the density (D-101; analysis doc §26).
 
 # CASSIA reads its own driver dataset (implementation drivers); it requires nothing from other roles.
 requires: []
