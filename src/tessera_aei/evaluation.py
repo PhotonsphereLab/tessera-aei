@@ -157,6 +157,10 @@ def evaluate_run(spec: ExperimentSpecification, catalogue: Catalogue, run_dir: P
             results.append(result)
             files.append(target / name)
     report = {"schema": "tessera-aei/evaluation/0.1", **metadata, "inputs": inputs, "results": results}
+    if spec.vegetation_evaluation is not None:
+        from tessera_aei import vegetation
+        report["vegetation"], more = vegetation.evaluate_run(spec, catalogue, run_dir, target)
+        files += more
     path = target / "evaluation.json"
     path.write_text(json.dumps(report, indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
     return [path, *files]

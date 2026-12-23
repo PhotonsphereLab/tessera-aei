@@ -4,7 +4,7 @@
 # Fluxes and transfers are mean rates over the time step (time_support: step_mean), so their
 # values do not depend on the step length; a total over a step = rate x step length.
 
-version: 5
+version: 6
 
 quantities:
 
@@ -145,6 +145,36 @@ quantities:
     definition: Carbon (non-structural sugar) allocated by one tree to its belowground symbionts (root-associated, mainly ectomycorrhizal fungi), leaving the tree; mean rate over the time step (Schiestl-Aalto et al. 2019, https://doi.org/10.3389/ffgc.2019.00017, eq. 9). Per tree; conversion to an area needs a stand density (a mapping).
     kind: material_transfer
     unit: kg C tree-1 d-1
+    time_support: step_mean
+    space_support: [site]
+    material: C
+
+  needle_carbon_per_tree:
+    definition: Carbon in the needles of one tree at the end of the time step. Per tree; conversion to an area needs a stand density (a mapping).
+    kind: state
+    unit: kg C tree-1
+    time_support: instantaneous
+    space_support: [site]
+    material: C
+
+  stem_diameter:
+    definition: Stem diameter at breast height of the model's mean tree at the end of the time step.
+    kind: state
+    unit: m
+    time_support: instantaneous
+    space_support: [site]
+
+  tree_height:
+    definition: Height of the model's mean tree at the end of the time step.
+    kind: state
+    unit: m
+    time_support: instantaneous
+    space_support: [site]
+
+  gross_primary_production:
+    definition: Carbon taken up by photosynthesis of the simulated canopy per ground area; mean rate over the time step.
+    kind: flux
+    unit: g C m-2 d-1
     time_support: step_mean
     space_support: [site]
     material: C

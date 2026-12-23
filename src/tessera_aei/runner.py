@@ -184,11 +184,11 @@ def evaluate_existing(run_dir: Path, catalogue: Catalogue) -> Path:
         problems.append("execution record does not belong to this resolved experiment")
     if record.status != "success":
         problems.append(f"run status is '{record.status}'")
-    if not spec.evaluations:
+    if not spec.evaluations and spec.vegetation_evaluation is None:
         problems.append("the specification has no evaluations")
     for rel, digest in record.outputs.items():
         path = run_dir / rel
-        if rel.startswith("outputs/") and (not path.is_file() or
+        if rel.startswith(("outputs/", "sources/")) and (not path.is_file() or
                                            identity.DIGEST_PREFIX + provenance.sha256_raw(path) != digest):
             problems.append(f"output {rel} is missing or changed since the run")
     for e in spec.evaluations:
@@ -201,6 +201,23 @@ def evaluate_existing(run_dir: Path, catalogue: Catalogue) -> Path:
         pinned = resolved.mappings.get(e.benchmark.mapping.id)
         if m is None or pinned is None or identity.digest(m) != pinned.digest:
             problems.append(f"evaluation {e.id}: mapping {e.benchmark.mapping.id} differs from the pinned one")
+    if spec.vegetation_evaluation is not None:
+        v = spec.vegetation_evaluation
+        for data in sorted({c.benchmark.data for c in v.comparisons}):
+            d = catalogue.datasets.get(data)
+            if d is None or identity.DIGEST_PREFIX + d.sha256 != resolved.datasets[data].fingerprint:
+                problems.append(f"vegetation evaluation: dataset {data} differs from the pinned one")
+            else:
+                problems += d.fingerprint_problems(catalogue.directory)
+        refs = [c.benchmark.mapping for c in v.comparisons] + [t.mapping for t in spec.transfers if t.source == v.source]
+        for ref in refs:
+            m, pinned = catalogue.mappings.get((ref.id, ref.version)), resolved.mappings.get(ref.id)
+            if m is None or pinned is None or identity.digest(m) != pinned.digest:
+                problems.append(f"vegetation evaluation: mapping {ref.id} differs from the pinned one")
+        if v.management is not None:
+            m = catalogue.management.get((v.management.id, v.management.version))
+            if m is None or identity.digest(m) != resolved.management.digest:
+                problems.append(f"vegetation evaluation: management record {v.management.id} differs from the pinned one")
     if problems:
         raise ValueError("; ".join(problems))
     started = datetime.now(timezone.utc).replace(microsecond=0)

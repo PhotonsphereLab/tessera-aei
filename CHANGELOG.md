@@ -5,6 +5,12 @@ All notable changes to TESSERA-AEI. Dates are YYYY-MM-DD.
 ## [Unreleased]
 
 ### Added
+- 2026-12-23 — Evaluation of the vegetation model's own outputs (module `vegetation`, specification section
+  `vegetation_evaluation`, D-102): needle litter over the trap collection intervals, basal area, height and foliage on
+  inventory dates, yearly ring width, GPP; pine-only or whole-stand benchmarks, not mixed; evidence label `setup_data`;
+  results for all years and before / after dated management (catalogue folder `management/`). CASSIA's driver also writes GPP,
+  stem diameter, tree height and needle carbon (quantities v6). `evaluate` checks the files in `sources/` too. Experiments
+  without the section keep their content identity; R_h results are unchanged.
 - 2026-12-11 — Command `install FILE... [--dependencies DIR]` (module `install`): installs the pinned model versions
   into the dependencies folder (one managed copy per repository, moved to the pin; never discards uncommitted work
   or local commits) and runs the adapter's step (CASSIA: R package built into `R-library` with RemoteSha, missing

@@ -38,7 +38,7 @@ CODE_PATHS = ("src", "R", "inst/include", "data", "DESCRIPTION", "NAMESPACE")
 OUTPUT_COLUMNS = ("needle_litter_carbon_per_tree", "needle_litter_nitrogen_per_tree",
                   "cone_litter_carbon_per_tree", "root_litter_carbon_per_tree",
                   "mycorrhiza_litter_carbon_per_tree", "symbiont_carbon_per_tree", "leaf_mass",
-                  "needle_growth")
+                  "needle_growth", "needle_carbon_per_tree", "stem_diameter", "tree_height", "gross_primary_production")
 
 
 def source_identity(model_dir: Path | str) -> dict:

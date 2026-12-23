@@ -82,6 +82,15 @@ def resolve(spec: ExperimentSpecification, catalogue: Catalogue, model_dirs: dic
     for e in spec.evaluations:
         m = e.benchmark.mapping
         mappings[m.id] = {"version": m.version, "digest": identity.digest(catalogue.mapping(m.id, m.version))}
+    management = None
+    if spec.vegetation_evaluation is not None:
+        for c in spec.vegetation_evaluation.comparisons:
+            m = c.benchmark.mapping
+            mappings[m.id] = {"version": m.version, "digest": identity.digest(catalogue.mapping(m.id, m.version))}
+        ref = spec.vegetation_evaluation.management
+        if ref is not None:
+            management = {"id": ref.id, "version": ref.version,
+                          "digest": identity.digest(catalogue.management[(ref.id, ref.version)])}
     return ResolvedExperiment.model_validate(dict(
         schema_version="0.1",
         specification=spec,
@@ -97,4 +106,5 @@ def resolve(spec: ExperimentSpecification, catalogue: Catalogue, model_dirs: dic
         site={"id": spec.domain.site, "digest": identity.digest(catalogue.sites[spec.domain.site])},
         mappings=mappings,
         state_owners=compatibility.state_owners(spec, registry),
+        management=management,
     ))

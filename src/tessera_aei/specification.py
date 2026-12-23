@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal, Union
 
 import yaml
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_serializer, model_validator
 
 from tessera_aei import identity
 
@@ -284,6 +284,38 @@ class Evaluation(_Frozen):
     model_start: date | None = None
 
 
+class ManagementRef(_Frozen):
+    id: Identifier
+    version: int = Field(ge=1)
+
+
+class VegetationComparison(_Frozen):
+    """One comparison of a vegetation output with stand observations (operators: see ``vegetation``).
+
+    evidence: as for ``Evaluation``, or ``setup_data`` (used to set up the run, so agreement is expected).
+    setup_years: years of this benchmark used to set up the run; those items are labelled ``setup_data``."""
+
+    id: Name
+    quantity: Literal["gross_primary_production", "needle_litter_carbon", "foliage_carbon_stock", "stand_basal_area",
+                      "tree_height", "stem_radius"]
+    benchmark: Benchmark
+    evidence: Literal["calibration_target", "held_out", "setup_data"]
+    operator: Literal["interval_yearly", "interval_season", "yearly", "monthly", "snapshot", "increment"]
+    setup_years: list[int] = Field(default_factory=list)
+
+
+class VegetationEvaluation(_Frozen):
+    """Evaluation of the vegetation source model's own outputs. ``represents``: what its mean tree stands
+    for at the run's stand density (one value per experiment; every benchmark must accept it).
+    ``management``: dated events of the stand, to report results before and after them."""
+
+    source: Name
+    represents: Literal["pine", "whole_stand"]
+    management: ManagementRef | None = None
+    model_start: date | None = None
+    comparisons: list[VegetationComparison] = Field(min_length=1)
+
+
 class OutputRequest(_Frozen):
     """A requested output. ``compartments`` omitted = whole profile."""
 
@@ -306,6 +338,16 @@ class ExperimentSpecification(_Frozen):
     outputs: list[OutputRequest] = Field(default_factory=list)
     evaluations: list[Evaluation] = Field(default_factory=list)
     transfers: list[Transfer] = Field(default_factory=list)
+    vegetation_evaluation: VegetationEvaluation | None = None
+
+    @model_serializer(mode="wrap")
+    def _without_unused_sections(self, handler):
+        """Sections added after the first records are left out when unused, so the content identity of
+        experiments (and records) without them does not change."""
+        out = handler(self)
+        if out.get("vegetation_evaluation", ...) is None:
+            del out["vegetation_evaluation"]
+        return out
 
     @model_validator(mode="after")
     def _references_consistent(self):
@@ -334,6 +376,9 @@ class ExperimentSpecification(_Frozen):
         if unused:
             errors.append(f"implementation(s) not used by any role: {unused}")
         used_data.update(e.benchmark.data for e in self.evaluations)
+        vegetation = self.vegetation_evaluation
+        comparisons = [] if vegetation is None else vegetation.comparisons
+        used_data.update(c.benchmark.data for c in comparisons)
         for name, use in self.implementations.items():
             used_data.update(use.drivers)
             missing = sorted(set(use.drivers) - set(dataset_ids))
@@ -399,9 +444,19 @@ class ExperimentSpecification(_Frozen):
                 errors.append(f"evaluation {e.id}: model_start outside the period")
             if len(e.operators) != len(set(e.operators)):
                 errors.append(f"evaluation {e.id}: operators must be unique")
+        if vegetation is not None:
+            if vegetation.source not in {t.source for t in self.transfers}:
+                errors.append(f"vegetation_evaluation: '{vegetation.source}' is not the source of a transfer")
+            ids = [c.id for c in comparisons]
+            if len(ids) != len(set(ids)):
+                errors.append("vegetation_evaluation: comparison ids must be unique")
+            for c in comparisons:
+                if kinds.get(c.benchmark.data) != "observation":
+                    errors.append(f"vegetation comparison {c.id}: '{c.benchmark.data}' is not an observation dataset "
+                                  "of the experiment")
         kinds_in_order = [s.kind for s in self.workflow]
         if "evaluate" in kinds_in_order:
-            if not self.evaluations:
+            if not self.evaluations and vegetation is None:
                 errors.append("workflow: 'evaluate' needs an evaluations section")
             if "simulate" not in kinds_in_order[:kinds_in_order.index("evaluate")]:
                 errors.append("workflow: 'evaluate' must come after 'simulate'")

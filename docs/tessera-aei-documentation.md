@@ -3,7 +3,7 @@
 **TESSERA-AEI (The Environmental Systems Simulation, Experimentation and Research Architecture
 for Atmosphere–Ecosystem Interactions)**
 
-Version 0.0.1 · updated 2026-12-10
+Version 0.0.1 · updated 2026-12-23
 
 ---
 
@@ -26,7 +26,8 @@ inputs and outputs needed for reproducibility.
 | Calibrate parameters (MCMC, SOC anchor) into a new parameter set: `calibrate` (§15) | |
 | Save a run's state on chosen days and continue it exactly: `run --save-state`, `--continue-from` (§16) | |
 | Model registry and quantity dictionary (ORCHIMIC, CASSIA) | |
-| One-way coupling: CASSIA litter (needles, cones, fine roots, mycorrhiza, carbon to symbionts) into ORCHIMIC through a transfer mapping with a switch per category, single- and two-layer, with continuation (§17) | Evaluating a source model's outputs (CASSIA) as a framework evaluation |
+| One-way coupling: CASSIA litter (needles, cones, fine roots, mycorrhiza, carbon to symbionts) into ORCHIMIC through a transfer mapping with a switch per category, single- and two-layer, with continuation (§17) | Stage B gate: donor budgets, restart of the all-litter run, closure |
+| Evaluate CASSIA's own outputs (GPP, needle litter, tree size, foliage, ring widths) against stand observations, before and after dated management (§14.1) | |
 | Data catalogue (datasets, site record, input mappings); prepared inputs identical to the manuscript runs | |
 | Complete parameter sets with the origin of every value; identical to ORCHIMIC's manuscript arguments | |
 | ORCHIMIC spin-up through the framework, with checkpoints; states identical to the manuscript (§11) | |
@@ -174,6 +175,7 @@ evaluations:
 
 The dataset must be listed in `data` with `kind: observation`; the mapping (catalogue) turns it
 into the quantity. Add a workflow step `{id: evaluation, kind: evaluate}` after `simulate`.
+The vegetation model's own outputs are evaluated in a separate section, `vegetation_evaluation` (§14.1).
 
 ### 6.10 Example
 See `experiments/orchimic-hyytiala/single-layer-historical.yaml` (not published yet).
@@ -282,6 +284,7 @@ The folder `catalogue/` with the research data descriptions (not published yet):
 | `sites/` | site | location, time zone, compartments (kind, depths) with properties; every value with unit, source and derivation |
 | `mappings/` | mapping version | algorithm and its parameters, each with source |
 | `priors/` | prior set version | per parameter: mean, sd, lower and upper bound (truncated normal), unit, the model's own name, source (§15) |
+| `management/` | management record version | site, dated events (start, end, description), source; splits evaluations into before / after, simulations do not read it (§14.1) |
 
 `validate --catalogue` checks: the site exists and agrees with the experiment (location, time
 zone, compartment depths); every dataset exists, has the same kind and time zone, covers the
@@ -492,6 +495,65 @@ their digests in the execution record. `evaluate RUN_FOLDER` writes a new
 Check: on the manuscript runs these operators reproduce `climatology.csv`, `summary.txt`, Table 3
 and the climatological r² of Figs. 4a and 5a (TR1-CUT: 0.894 / 0.928 as in the figure; the
 manuscript text says 0.896 / 0.929).
+
+### 14.1 Vegetation outputs: `vegetation_evaluation`
+
+The vegetation source model (CASSIA) is evaluated against stand observations, which are mostly not
+daily: litter collections, inventory dates, ring years. Optional section of the specification; an
+experiment without it keeps its content identity.
+
+```yaml
+vegetation_evaluation:
+  source: cassia
+  represents: whole_stand                          # or pine: what the model's mean tree stands for
+  management: {id: smear2-stand, version: 1}       # optional: dated events of the stand
+  model_start: 2006-01-01                          # optional
+  comparisons:
+    - {id: needles_yearly, quantity: needle_litter_carbon, operator: interval_yearly, evidence: held_out,
+       benchmark: {data: smear2-needle-trap-collections, mapping: {id: smear2-needle-traps-area, version: 1}}}
+    - {id: basal_area, quantity: stand_basal_area, operator: snapshot, evidence: held_out, setup_years: [2008],
+       benchmark: {data: smear2-stand-inventories, mapping: {id: smear2-basal-area-all, version: 1}}}
+```
+
+**Quantities**, made from CASSIA's daily outputs with the stand density of the run (the one of its
+transfer mapping, N trees ha⁻¹):
+
+| Quantity | From | Unit |
+|---|---|---|
+| `gross_primary_production` | as is | g C m⁻² d⁻¹ |
+| `needle_litter_carbon`, `foliage_carbon_stock` | per tree × N / 10 | g C m⁻² d⁻¹, g C m⁻² |
+| `stand_basal_area` | π/4 × diameter² × N | m² ha⁻¹ |
+| `tree_height` | as is (compared with the basal-area-weighted mean height) | m |
+| `stem_radius` | diameter / 2 | mm |
+
+**Operators:**
+
+| Operator | What is compared |
+|---|---|
+| `interval_yearly` | model summed over exactly the days of each collection, added up per calendar year (years with enough collections) |
+| `interval_season` | share of the year's sum per month of collection; reported as the June–August share |
+| `yearly`, `monthly` | calendar-year totals (complete years only); monthly means of the days in both |
+| `snapshot` | model on the observation date |
+| `increment` | change of the model over each interval (yearly ring width from `stem_radius`) |
+
+**What the tree stands for.** `represents` holds for the whole section. Each benchmark mapping lists what it
+accepts (`represents`), and `validate` and `run` refuse a benchmark of other trees. Traps, ring widths and GPP
+accept both, each with its caveat in the report.
+
+**Management.** Every result is given for all items, for those that end before the first event, and for those
+that begin with or after the start of the last event. Items in between count only in "all". The simulation is
+not changed.
+
+**Evidence.** Besides `calibration_target` and `held_out` (§14), `setup_data` marks observations used to set up the
+run (e.g. the start tree): agreement with them is expected. `setup_years` marks single years of a benchmark;
+a result without them is added.
+
+**Results** are in `evaluation/evaluation.json` under `vegetation` (stand density, events, per comparison the
+metrics of each group), with the paired values in `vegetation__<comparison>.csv`. Metrics: means, standard error of the
+benchmark (mean of the items' errors: they share traps or plots, so they are not reduced by the number of items),
+ratio, bias, RMSE, and r and r² from four items on. The R_h results (`results`) are not affected.
+
+A run made before CASSIA's GPP, diameter and height were written (2026-12-23) has to be run again for them.
 
 ## 15. Calibration
 

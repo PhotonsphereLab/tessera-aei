@@ -463,6 +463,17 @@
           "title": "Transfers",
           "type": "array"
         },
+        "vegetation_evaluation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VegetationEvaluation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "workflow": {
           "items": {
             "$ref": "#/$defs/WorkflowStep"
@@ -642,6 +653,27 @@
         "longitude"
       ],
       "title": "Location",
+      "type": "object"
+    },
+    "ManagementRef": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version"
+      ],
+      "title": "ManagementRef",
       "type": "object"
     },
     "MappingRef": {
@@ -1140,6 +1172,127 @@
         "mapping"
       ],
       "title": "Transfer",
+      "type": "object"
+    },
+    "VegetationComparison": {
+      "additionalProperties": false,
+      "description": "One comparison of a vegetation output with stand observations (operators: see ``vegetation``).\n\nevidence: as for ``Evaluation``, or ``setup_data`` (used to set up the run, so agreement is expected).\nsetup_years: years of this benchmark used to set up the run; those items are labelled ``setup_data``.",
+      "properties": {
+        "benchmark": {
+          "$ref": "#/$defs/Benchmark"
+        },
+        "evidence": {
+          "enum": [
+            "calibration_target",
+            "held_out",
+            "setup_data"
+          ],
+          "title": "Evidence",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "operator": {
+          "enum": [
+            "interval_yearly",
+            "interval_season",
+            "yearly",
+            "monthly",
+            "snapshot",
+            "increment"
+          ],
+          "title": "Operator",
+          "type": "string"
+        },
+        "quantity": {
+          "enum": [
+            "gross_primary_production",
+            "needle_litter_carbon",
+            "foliage_carbon_stock",
+            "stand_basal_area",
+            "tree_height",
+            "stem_radius"
+          ],
+          "title": "Quantity",
+          "type": "string"
+        },
+        "setup_years": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Setup Years",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "quantity",
+        "benchmark",
+        "evidence",
+        "operator"
+      ],
+      "title": "VegetationComparison",
+      "type": "object"
+    },
+    "VegetationEvaluation": {
+      "additionalProperties": false,
+      "description": "Evaluation of the vegetation source model's own outputs. ``represents``: what its mean tree stands\nfor at the run's stand density (one value per experiment; every benchmark must accept it).\n``management``: dated events of the stand, to report results before and after them.",
+      "properties": {
+        "comparisons": {
+          "items": {
+            "$ref": "#/$defs/VegetationComparison"
+          },
+          "minItems": 1,
+          "title": "Comparisons",
+          "type": "array"
+        },
+        "management": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ManagementRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "model_start": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Start"
+        },
+        "represents": {
+          "enum": [
+            "pine",
+            "whole_stand"
+          ],
+          "title": "Represents",
+          "type": "string"
+        },
+        "source": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "represents",
+        "comparisons"
+      ],
+      "title": "VegetationEvaluation",
       "type": "object"
     },
     "VersionRequirement": {

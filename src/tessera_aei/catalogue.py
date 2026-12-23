@@ -6,6 +6,7 @@ A catalogue is a folder of YAML files kept with the research data (not in this p
     sites/*.yaml      one file per site: location, time zone, compartments with properties
     mappings/*.yaml   one file per mapping version: algorithm and its parameters
     parameterisations/*.yaml   one file per parameterisation version (see parameterisation.py)
+    management/*.yaml   one file per management record version: dated events of a stand
 
 File paths in dataset entries are relative to the catalogue folder.
 """
@@ -131,6 +132,31 @@ class MappingDefinition(_Frozen):
         return self.parameters[name].value
 
 
+# ---------------------------------------------------------------- management
+
+class ManagementEvent(_Frozen):
+    id: Name
+    start: date
+    end: date
+    description: str
+
+    @model_validator(mode="after")
+    def _ordered(self):
+        if self.end < self.start:
+            raise ValueError(f"management event {self.id}: ends before it starts")
+        return self
+
+
+class ManagementRecord(_Frozen):
+    """What was done to a stand and when. Used to split evaluations; simulations do not read it."""
+
+    id: Identifier
+    version: int = Field(ge=1)
+    site: Identifier
+    events: list[ManagementEvent] = Field(min_length=1)
+    source: str
+
+
 # ---------------------------------------------------------------- catalogue
 
 class Catalogue(_Frozen):
@@ -140,6 +166,7 @@ class Catalogue(_Frozen):
     mappings: dict[tuple[str, int], MappingDefinition]
     parameterisations: dict[tuple[str, int], Parameterisation]
     priors: dict[tuple[str, int], PriorSet] = {}
+    management: dict[tuple[str, int], ManagementRecord] = {}
 
     model_config = ConfigDict(extra="forbid", frozen=True, arbitrary_types_allowed=True)
 
@@ -162,5 +189,6 @@ def load_catalogue(directory: Path | str) -> Catalogue:
     parameterisations = {(p.id, p.version): p
                          for p in _load_folder(directory / "parameterisations", Parameterisation)}
     priors = {(p.id, p.version): p for p in _load_folder(directory / "priors", PriorSet)}
+    management = {(m.id, m.version): m for m in _load_folder(directory / "management", ManagementRecord)}
     return Catalogue(directory=directory, datasets=datasets, sites=sites, mappings=mappings,
-                     parameterisations=parameterisations, priors=priors)
+                     parameterisations=parameterisations, priors=priors, management=management)

@@ -21,6 +21,7 @@ from typing import Any
 
 from tessera_aei.registry import Registry, default_registry
 from tessera_aei.specification import ExperimentSpecification, Mode
+from tessera_aei.vegetation import STAND_QUANTITIES
 
 
 class CompatibilityError(ValueError):
@@ -119,6 +120,14 @@ def problems(spec: ExperimentSpecification, registry: Registry | None = None) ->
         if not request.compartments and "compartment" in quantity.space_support \
                 and "profile" not in quantity.space_support:
             out.append(f"output '{request.quantity}' must name its compartment(s)")
+
+    # 5b. the vegetation evaluation reads the source model's own outputs
+    if spec.vegetation_evaluation is not None and spec.vegetation_evaluation.source in known:
+        name = spec.vegetation_evaluation.source
+        for c in spec.vegetation_evaluation.comparisons:
+            needed = STAND_QUANTITIES[c.quantity][0]
+            if needed not in known[name][2].provides:
+                out.append(f"vegetation comparison {c.id}: '{name}' does not provide {needed}")
 
     # 6. initialisation
     for name, (impl, _, _) in known.items():

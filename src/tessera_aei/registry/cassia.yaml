@@ -51,7 +51,8 @@ configurations:
     compartments: []                       # a tree model: no soil compartments
     provides: [needle_litter_carbon_per_tree, needle_litter_nitrogen_per_tree,
                cone_litter_carbon_per_tree, root_litter_carbon_per_tree,
-               mycorrhiza_litter_carbon_per_tree, symbiont_carbon_per_tree]
+               mycorrhiza_litter_carbon_per_tree, symbiont_carbon_per_tree,
+               needle_carbon_per_tree, stem_diameter, tree_height, gross_primary_production]
     known_issues:
       - >-
         stand density: no_trees (trees ha-1, divides stand GPP per tree) is not a fixed setting: the
@@ -60,10 +61,11 @@ configurations:
         without such a transfer is refused until a site-level density exists (Q-027).
       - >-
         not calibrated for the coupling settings: with the data-derived whole-stand tree (D-101) and 1,117
-        trees ha-1, needle litter ~1.0 of the traps, fine roots ~1.9 x and mycorrhiza ~27 x the measurements,
-        GPP ~1.1-1.3 x ICOS, maximum LAI ~6.7; height grows too fast and diameter slightly too slowly against
-        the inventories (analysis doc §26); N uptake far too high, so N never limits growth (the author's open
-        task)
+        trees ha-1, before the stand's 2019-2020 thinning: needle litter 0.96 of the traps, GPP 1.06 x SMEAR II,
+        basal area 1.06 and foliage 0.89 of the inventories, ring width 0.90 of the cores; maximum LAI ~6.7 (too
+        high); fine roots ~1.9 x and mycorrhiza ~27 x the measurements; height grows too fast and diameter
+        slightly too slowly (analysis doc §26); the thinning is not simulated (D-100); N uptake far too high, so
+        N never limits growth (the author's open task)
       - >-
         weather: use the complete SMEAR II weather (cassia-hyde-weather-smear, D-082); CASSIA stops on
         missing drivers.

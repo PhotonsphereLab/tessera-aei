@@ -99,7 +99,11 @@ table <- data.frame(
   mycorrhiza_litter_carbon_per_tree = fmt(turnover$mycorrhiza_litter),
   symbiont_carbon_per_tree = fmt(out$Sugar$sugar_to_mycorrhiza),
   leaf_mass = fmt(growth$leaf_mass),
-  needle_growth = fmt(growth$needle_growth))
+  needle_growth = fmt(growth$needle_growth),
+  needle_carbon_per_tree = fmt(growth$leaf_mass),
+  stem_diameter = fmt(out$Culm_Growth$culm_growth_diameter),
+  tree_height = fmt(out$Culm_Growth$culm_growth_height),
+  gross_primary_production = fmt(out$Preles$GPP))
 data.table::fwrite(table, file.path(folder, "outputs.csv"), quote = FALSE)
 
 # Parameter tables CASSIA used (the ones passed above; the others are the package's own).

@@ -11,7 +11,7 @@ from __future__ import annotations
 import pandas as pd
 
 from tessera_aei.catalogue import Catalogue
-from tessera_aei.mappings import ALGORITHMS, OBSERVATION_ALGORITHMS, TRANSFER_ALGORITHMS
+from tessera_aei.mappings import ALGORITHMS, OBSERVATION_ALGORITHMS, TRANSFER_ALGORITHMS, VEGETATION_BENCHMARKS
 from tessera_aei.registry import Registry, default_registry
 from tessera_aei.specification import ExperimentSpecification, Mode
 
@@ -70,6 +70,35 @@ def problems(spec: ExperimentSpecification, catalogue: Catalogue,
             out.append(f"evaluation {e.id}: mapping {mapping.id} is for dataset(s) {mapping.datasets}")
         if e.quantity not in mapping.provides:
             out.append(f"evaluation {e.id}: mapping {mapping.id} does not provide {e.quantity}")
+
+    v = spec.vegetation_evaluation
+    if v is not None:
+        if v.management is not None:
+            record = catalogue.management.get((v.management.id, v.management.version))
+            if record is None:
+                out.append(f"management record {v.management.id} v{v.management.version} is not in the catalogue")
+            elif record.site != spec.domain.site:
+                out.append(f"management record {record.id} is for site '{record.site}'")
+        for c in v.comparisons:
+            ref = c.benchmark.mapping
+            mapping = catalogue.mappings.get((ref.id, ref.version))
+            if mapping is None:
+                out.append(f"vegetation comparison {c.id}: mapping {ref.id} v{ref.version} is not in the catalogue")
+                continue
+            if mapping.algorithm not in VEGETATION_BENCHMARKS:
+                out.append(f"mapping {mapping.id}: '{mapping.algorithm}' is not a vegetation benchmark algorithm")
+                continue
+            if mapping.datasets != [c.benchmark.data]:
+                out.append(f"vegetation comparison {c.id}: mapping {mapping.id} is for dataset(s) {mapping.datasets}")
+            if c.quantity not in mapping.provides:
+                out.append(f"vegetation comparison {c.id}: mapping {mapping.id} does not provide {c.quantity}")
+            stands_for = mapping.value("represents") if "represents" in mapping.parameters else []
+            if v.represents not in stands_for:
+                out.append(f"vegetation comparison {c.id}: mapping {mapping.id} stands for {stands_for}, "
+                           f"the experiment's tree for '{v.represents}'")
+            if c.operator.startswith("interval_") and not {"max_days", "min_per_year"} <= set(mapping.parameters):
+                out.append(f"vegetation comparison {c.id}: {c.operator} needs collection intervals "
+                           f"(max_days, min_per_year), mapping {mapping.id} has none")
 
     for role, a in _prescribed(spec):
         if a.mapping is None:

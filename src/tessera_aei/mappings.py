@@ -476,3 +476,32 @@ def observation_scale(definition: MappingDefinition, catalogue: Catalogue) -> pd
 OBSERVATION_ALGORITHMS: dict[str, Callable] = {
     "observation_scale": observation_scale,
 }
+
+
+def observation_intervals(definition: MappingDefinition, catalogue: Catalogue) -> tuple[pd.DataFrame, dict]:
+    """Stand observations over intervals or on dates, for ``vegetation``: (rows with ``start``, ``end``,
+    ``value``, ``se``, ``year_se``; options).
+
+    Parameters: ``column`` x ``factor`` = value; ``se_column`` and ``year_se_column`` (same factor; optional);
+    ``date_column`` (end or date; default the dataset's time column); ``start_column`` (default: a single
+    date); ``max_days`` and ``min_per_year`` (collections, returned as options); ``represents``."""
+    (dataset_id,) = definition.datasets
+    dataset = catalogue.datasets[dataset_id]
+    frame = dataset.read(catalogue.directory)
+
+    def optional(name):
+        return definition.value(name) if name in definition.parameters else None
+
+    factor = float(definition.value("factor"))
+    end = pd.to_datetime(frame[optional("date_column") or dataset.time_column])
+    start = end if optional("start_column") is None else pd.to_datetime(frame[optional("start_column")])
+    out = pd.DataFrame({"start": start, "end": end, "value": frame[definition.value("column")].astype(float) * factor})
+    for name, column in (("se", optional("se_column")), ("year_se", optional("year_se_column"))):
+        out[name] = np.nan if column is None else frame[column].astype(float) * factor
+    out = out.dropna(subset=["end", "value"]).sort_values("end", kind="stable").reset_index(drop=True)
+    return out, {k: int(definition.value(k)) for k in ("max_days", "min_per_year") if k in definition.parameters}
+
+
+VEGETATION_BENCHMARKS: dict[str, Callable] = {
+    "observation_intervals": observation_intervals,
+}
