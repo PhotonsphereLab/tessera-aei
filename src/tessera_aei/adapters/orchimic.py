@@ -478,6 +478,22 @@ def litter_c_to_n(spec: ExperimentSpecification, catalogue: Catalogue) -> dict[s
     return {c.kind: float(site.compartment(c.kind).properties["litter_c_to_n"].value) for c in spec.domain.compartments}
 
 
+def litter_quality(spec: ExperimentSpecification, catalogue: Catalogue) -> dict[str, dict]:
+    """C:N and lignin fraction ORCHIMIC gives its litter input per compartment (site record)."""
+    site = catalogue.sites[spec.domain.site]
+    names = {"c_to_n": "litter_c_to_n", "lignin_fraction": "litter_lignin_fraction"}
+    return {c.kind: {k: float(site.compartment(c.kind).properties[p].value) for k, p in names.items()}
+            for c in spec.domain.compartments}
+
+
+def litter_arrival(spec: ExperimentSpecification, name: str = "orchimic",
+                   registry: Registry | None = None) -> dict[str, dict | None]:
+    """Delay between shedding and arrival per litter input category (None = the same day): only
+    aboveground litter stays on the surface (M5)."""
+    delay = compatibility.full_recipes(spec, registry or default_registry())[name].get("aboveground_litter_delay")
+    return {"aboveground": dict(delay) if delay else None, "belowground": None, "mycorrhizal": None}
+
+
 # ====================================================================== outputs (A7)
 def source_identity(model_dir: Path | str) -> dict:
     """Repository state and code digest of an ORCHIMIC working copy."""

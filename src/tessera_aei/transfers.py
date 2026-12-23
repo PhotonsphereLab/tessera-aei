@@ -14,7 +14,19 @@ import numpy as np
 import pandas as pd
 
 from tessera_aei.mappings import DAYS_PER_YEAR
+from tessera_aei.registry import QuantityDictionary
 from tessera_aei.specification import ExperimentSpecification, Transfer
+
+# What each litter category of a vegetation model is: the substance, the pool of the source that loses it and
+# the input category of the soil model it enters (which decides whether the surface delay applies).
+CATEGORIES = {
+    "needles": ("leaf litter", "needles", "aboveground"),
+    "cones": ("cone litter", "cones (bud growth since the last shedding)", "aboveground"),
+    "fine_roots": ("fine-root turnover", "fine roots", "belowground"),
+    "mycorrhiza": ("ectomycorrhizal mycelium turnover", "mycorrhiza", "mycorrhizal"),
+    "symbiont_carbon": ("sugar given to belowground symbionts", "sugar and starch", "belowground"),
+}
+SOURCE_UNIT = "kg C tree-1 d-1"          # the mappings convert this to g C m-2 d-1 (x stand density / 10)
 
 
 def _annual(x: np.ndarray, mask: np.ndarray | None = None) -> float:
@@ -80,6 +92,39 @@ def summarise(spec: ExperimentSpecification, transfer: Transfer, details: dict, 
                         "diagnostic only (CASSIA clamps leaf_mass at 0; growth units per CASSIA)",
             }
     return out
+
+
+def contract(transfer: Transfer, details: dict, quantities: QuantityDictionary, quality: dict[str, dict],
+             arrival: dict[str, dict | None]) -> dict:
+    """What is transferred, per source category: substance, source pool, units, timing, destination and
+    mapping. ``quality``: the litter quality the destination uses, per compartment; ``arrival``: its delay per
+    input category (None = the same day). A source quantity the mappings cannot convert is refused."""
+    if "from_source" in details:
+        columns = details["from_source"]
+    else:
+        columns = {"needles": "needle_litter_carbon_per_tree"} if details["covered_days"] else {}
+    target = quantities.quantities[transfer.quantity]
+    rows = {}
+    for category, column in columns.items():
+        q = quantities.quantities.get(column)
+        if q is None:
+            raise ValueError(f"transfer {transfer.id}: '{column}' is not in the quantity dictionary")
+        if (q.unit, q.material, q.kind, q.time_support) != (SOURCE_UNIT, target.material, "material_transfer",
+                                                           target.time_support):
+            raise ValueError(f"transfer {transfer.id}: {column} is a {q.kind} of {q.material} in {q.unit} "
+                             f"({q.time_support}); the mapping needs a material_transfer of {target.material} in "
+                             f"{SOURCE_UNIT} ({target.time_support})")
+        substance, pool, entry = CATEGORIES[category]
+        rows[category] = {
+            "material_kind": substance, "element": q.material, "source_quantity": column, "source_pool": pool,
+            "source_unit": q.unit, "unit": target.unit, "conversion_factor": details["stand_density"] / 10.0,
+            "time_support": q.time_support, "interval": "1 day", "arrival_delay": arrival[entry],
+            "input_category": entry, "destination_split": details["split"][category]}
+    return {"mapping": {"id": transfer.mapping.id, "version": transfer.mapping.version},
+            "source": transfer.source, "destination": transfer.destination, "categories": rows,
+            "destination_litter_quality": quality,
+            "nitrogen": "not transferred: the destination adds it from its own litter C:N (nitrogen_accounting)",
+            "uncertainty": None}
 
 
 def nitrogen_accounting(details: dict, source: pd.DataFrame, dates: pd.DatetimeIndex,

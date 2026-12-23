@@ -26,7 +26,7 @@ inputs and outputs needed for reproducibility.
 | Calibrate parameters (MCMC, SOC anchor) into a new parameter set: `calibrate` (§15) | |
 | Save a run's state on chosen days and continue it exactly: `run --save-state`, `--continue-from` (§16) | |
 | Model registry and quantity dictionary (ORCHIMIC, CASSIA) | |
-| One-way coupling: CASSIA litter (needles, cones, fine roots, mycorrhiza, carbon to symbionts) into ORCHIMIC through a transfer mapping with a switch per category, single- and two-layer, with continuation and a carbon and nitrogen budget from tree to soil (§17) | Stage B gate: review of the transfer contract, closure |
+| One-way coupling: CASSIA litter (needles, cones, fine roots, mycorrhiza, carbon to symbionts) into ORCHIMIC through a transfer mapping with a switch per category, single- and two-layer, with continuation and a carbon and nitrogen budget from tree to soil (§17) | Two-way coupling (after the CASSIA author's next version) |
 | Evaluate CASSIA's own outputs (GPP, needle litter, tree size, foliage, ring widths) against stand observations, before and after dated management (§14.1) | |
 | Data catalogue (datasets, site record, input mappings); prepared inputs identical to the manuscript runs | |
 | Complete parameter sets with the origin of every value; identical to ORCHIMIC's manuscript arguments | |
@@ -739,6 +739,26 @@ mapping (used by the B2 experiments since 2026-12-08, D-094) has `symbiont_carbo
 `belowground_closure: zero`: since CASSIA 169b1bd the mycorrhiza is built from the symbiont carbon and turns
 over in about 50 days, so that carbon reaches the soil as CASSIA's mycorrhiza litter; v1 also passed it as the
 closure and counted it twice (I-040). `hyytiala-litter-input-cassia-650` v1/v2 are the same at 650 trees ha⁻¹.
+
+**What the transfer declares.** The Execution Record describes every transferred litter category in
+`transfers.<id>.contract.categories`, so a run can be read without the code:
+
+| Field | Meaning |
+|---|---|
+| `material_kind`, `element` | what is transferred (e.g. fine-root turnover, carbon) |
+| `source_quantity`, `source_pool` | the CASSIA output, and the pool of the tree that loses it |
+| `source_unit`, `unit`, `conversion_factor` | kg C tree⁻¹ d⁻¹ → g C m⁻² d⁻¹ with stand density / 10 |
+| `time_support`, `interval` | mean rate over one day |
+| `input_category`, `arrival_delay` | ORCHIMIC's input category; the surface delay (M5) for aboveground litter, `null` for litter that arrives the same day |
+| `destination_split` | part that goes to each compartment (sum 1) |
+
+`contract` also holds the mapping's id and version and the litter quality ORCHIMIC uses (C:N and lignin fraction per compartment).
+`uncertainty` is `null`: CASSIA gives none. A run stops if a source quantity has another unit, element or time support than
+the mapping converts, if the depth parts do not sum to 1, or if CASSIA's output is not one complete row per day (a gap would otherwise
+be filled with prescribed litter without notice).
+
+**Time.** CASSIA and ORCHIMIC exchange daily values, with no averaging or interpolation between them. CASSIA decides when litter is shed; ORCHIMIC's delay
+is the time aboveground litter then stays on the surface, a separate process, so the season is not applied twice.
 
 **Budgets from tree to soil.** Every coupled run checks the whole chain and writes the result in its Execution
 Record. Residuals are recorded, never corrected.

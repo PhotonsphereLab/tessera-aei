@@ -130,6 +130,9 @@ def run_experiment(spec: ExperimentSpecification, catalogue: Catalogue, model_di
                         transfer_records[t.id] = transfers.summarise(
                             spec, t, details[t.id], transferred[t.quantity], source_outputs.get(t.source), dates,
                             adapter.litter_c_to_n(spec, catalogue))
+                        transfer_records[t.id]["contract"] = transfers.contract(
+                            t, details[t.id], registry.quantities, adapter.litter_quality(spec, catalogue),
+                            adapter.litter_arrival(spec, name, registry))
                         keep(transfers.write_daily(run_dir / "transfers" / f"{t.id}.csv", details[t.id],
                                                    transferred[t.quantity], dates))
                 trajectory = adapter.run_historical(

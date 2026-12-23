@@ -5,6 +5,10 @@ All notable changes to TESSERA-AEI. Dates are YYYY-MM-DD.
 ## [Unreleased]
 
 ### Added
+- 2026-12-23 — Transfer contract in every coupled run's record (`transfers.<id>.contract`): substance, source pool, units, timing,
+  arrival delay, depth split, litter quality and mapping of each transferred category. A run now stops on a source
+  quantity of another unit, element or time support, on depth parts that do not sum to 1, and on missing days or values in the
+  source model's output (before: filled with prescribed litter without notice). Model results are unchanged.
 - 2026-12-23 — Budgets from tree to soil in every coupled run's record: CASSIA's donor pools and sugar store
   (`donor_budget`; module `adapters.cassia_budget`; files `budget.csv`, `budget_residuals.csv`), what the soil model
   took in after its surface delay (`soil_receipt`), and the nitrogen residual between CASSIA's litter and the soil model's

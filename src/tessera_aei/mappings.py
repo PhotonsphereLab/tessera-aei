@@ -188,6 +188,30 @@ def litter_input(definition: MappingDefinition, catalogue: Catalogue, site: Site
     return {"litter_carbon_input": out}
 
 
+def _source_series(definition: MappingDefinition, source: pd.DataFrame, column: str) -> pd.Series:
+    """One output of the source model, by day. It must be a complete daily series: a missing day or
+    value inside the source's period is refused, because the prescribed litter would fill it silently."""
+    days = pd.DatetimeIndex(source["date"])
+    if not len(days) or not days.equals(pd.date_range(days[0], days[-1], freq="D")):
+        raise ValueError(f"mapping {definition.id}: the source output is not one row per day without gaps")
+    values = source[column].to_numpy(dtype=float)
+    if not np.isfinite(values).all():
+        raise ValueError(f"mapping {definition.id}: {int((~np.isfinite(values)).sum())} missing value(s) in {column} "
+                         f"from the source")
+    if (values < 0).any():
+        raise ValueError(f"mapping {definition.id}: negative {column} from the source")
+    return pd.Series(values, index=days)
+
+
+def _check_split(definition: MappingDefinition, split: dict[str, dict[str, float]]) -> dict[str, dict[str, float]]:
+    """The part of each category's litter that goes to each compartment: no negative part, sum 1."""
+    for category, weights in split.items():
+        if min(weights.values()) < 0 or abs(sum(weights.values()) - 1.0) > 1e-9:
+            raise ValueError(f"mapping {definition.id}: the parts of {category} per compartment must be >= 0 and "
+                             f"sum to 1, not {weights}")
+    return split
+
+
 def litter_input_vegetation_needles(definition: MappingDefinition, catalogue: Catalogue, site: Site,
                                     dates: pd.DatetimeIndex, kinds: list[str], source: pd.DataFrame | None):
     """Transfer mapping (Stage B, D-069 to D-071): pine needle litter from a vegetation model, every
@@ -222,13 +246,10 @@ def litter_input_vegetation_needles(definition: MappingDefinition, catalogue: Ca
     if use_source:
         if source is None or column not in source:
             raise ValueError(f"mapping {definition.id}: the source output has no '{column}'")
-        series = pd.Series(source[column].to_numpy(dtype=float), index=pd.DatetimeIndex(source["date"]))
-        aligned = series.reindex(dates)
+        aligned = _source_series(definition, source, column).reindex(dates)
         covered = aligned.notna().to_numpy()
         if not covered.any():
             raise ValueError(f"mapping {definition.id}: the source does not cover any day of the experiment")
-        if (aligned[covered] < 0).any():
-            raise ValueError(f"mapping {definition.id}: negative {column} from the source")
         needles_gm2[covered] = aligned.to_numpy()[covered] * density / 10.0   # kg C tree-1 -> g C m-2
     details = {}
     for kind in kinds:
@@ -246,7 +267,9 @@ def litter_input_vegetation_needles(definition: MappingDefinition, catalogue: Ca
             "belowground": {"source": "prescribed", "prescribed": base["litter_carbon_input"][kind]["belowground"]},
             "mycorrhizal": {"source": "prescribed", "prescribed": base["litter_carbon_input"][kind]["mycorrhizal"]},
         }
-    return out, {"covered_days": int(covered.sum()), "needle_share": share, "stand_density": density,
+    split = _check_split(definition, {"needles": {k: 1.0 if k == "humus_and_mineral" else ag_site[k] / ag_total
+                                                  for k in kinds}})
+    return out, {"covered_days": int(covered.sum()), "needle_share": share, "stand_density": density, "split": split,
                  "categories": details}
 
 
@@ -325,6 +348,10 @@ def litter_input_vegetation(definition: MappingDefinition, catalogue: Catalogue,
     def share(kind, per_horizon, total):
         return 1.0 if kind == "humus_and_mineral" else per_horizon[kind] / total
 
+    split_of = {"needles": (ag_site, ag_total), "cones": (ag_site, ag_total), "fine_roots": (roots_site, roots_total),
+                "mycorrhiza": (em_site, em_total), "symbiont_carbon": (restore_split, 1.0)}
+    depth_split = _check_split(definition, {c: {k: share(k, *split_of[c]) for k in kinds} for c in VEGETATION_CATEGORIES})
+
     density = float(definition.value("stand_density"))
     covered = np.zeros(len(dates), dtype=bool)
     given = {}
@@ -340,10 +367,7 @@ def litter_input_vegetation(definition: MappingDefinition, catalogue: Catalogue,
             column = columns[category]
             if column not in source:
                 raise ValueError(f"mapping {definition.id}: the source output has no '{column}'")
-            aligned = pd.Series(source[column].to_numpy(dtype=float),
-                                index=pd.DatetimeIndex(source["date"])).reindex(dates)
-            if (aligned.dropna() < 0).any():
-                raise ValueError(f"mapping {definition.id}: negative {column} from the source")
+            aligned = _source_series(definition, source, column).reindex(dates)
             covered &= aligned.notna().to_numpy()
             given[category] = aligned.to_numpy()
         if not covered.any():
@@ -424,6 +448,7 @@ def litter_input_vegetation(definition: MappingDefinition, catalogue: Catalogue,
         rows["understorey_belowground"] = {"source": "prescribed", "prescribed": bg * (1.0 - f_roots - f_closure)}
         details[kind] = rows
     return out, {"covered_days": int(covered.sum()), "needle_share": needle_share, "stand_density": density,
+                 "split": {c: depth_split[c] for c in VEGETATION_CATEGORIES if on[c]},
                  "from_source": {c: columns[c] for c in VEGETATION_CATEGORIES if on[c]},
                  "belowground_closure": closure_mode,
                  "category_of": {"needles": "pine_needles", "cones": "cones", "fine_roots": "pine_fine_roots",
