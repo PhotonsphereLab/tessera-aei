@@ -5,6 +5,11 @@ All notable changes to TESSERA-AEI. Dates are YYYY-MM-DD.
 ## [Unreleased]
 
 ### Added
+- 2026-12-23 — Budgets from tree to soil in every coupled run's record: CASSIA's donor pools and sugar store
+  (`donor_budget`; module `adapters.cassia_budget`; files `budget.csv`, `budget_residuals.csv`), what the soil model
+  took in after its surface delay (`soil_receipt`), and the nitrogen residual between CASSIA's litter and the soil model's
+  litter C:N (`nitrogen_accounting`). CASSIA's driver also writes root and mycorrhiza litter nitrogen (quantities v7).
+  Registry: known issue on CASSIA's growing sugar and starch store. Model results are unchanged.
 - 2026-12-23 — Evaluation of the vegetation model's own outputs (module `vegetation`, specification section
   `vegetation_evaluation`, D-102): needle litter over the trap collection intervals, basal area, height and foliage on
   inventory dates, yearly ring width, GPP; pine-only or whole-stand benchmarks, not mixed; evidence label `setup_data`;

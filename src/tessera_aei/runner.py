@@ -21,6 +21,8 @@ from datetime import date as Date
 from datetime import datetime, timezone
 from pathlib import Path
 
+import pandas as pd
+
 from tessera_aei import (__version__, adapters, continuation, evaluation, identity, inputs, outputs, provenance,
                          records, transfers)
 from tessera_aei.catalogue import Catalogue
@@ -126,13 +128,19 @@ def run_experiment(spec: ExperimentSpecification, catalogue: Catalogue, model_di
                     dates = inputs.prepare_dates(spec)
                     for t in spec.transfers:
                         transfer_records[t.id] = transfers.summarise(
-                            spec, t, details[t.id], transferred[t.quantity], source_outputs.get(t.source), dates)
+                            spec, t, details[t.id], transferred[t.quantity], source_outputs.get(t.source), dates,
+                            adapter.litter_c_to_n(spec, catalogue))
                         keep(transfers.write_daily(run_dir / "transfers" / f"{t.id}.csv", details[t.id],
                                                    transferred[t.quantity], dates))
                 trajectory = adapter.run_historical(
                     spec, catalogue, model_dir, states, name, registry, keep_states=True,
                     start=start, input_digest=saved_meta["input_digest"] if saved_meta else None,
                     save_days=frozenset(save_days), on_save=save, transferred=transferred)
+                for t in spec.transfers:
+                    if t.quantity in trajectory.fluxes:
+                        days = pd.DatetimeIndex(source_outputs[t.source]["date"])
+                        transfer_records[t.id]["soil_receipt"] = transfers.soil_receipt(
+                            transferred[t.quantity], trajectory.fluxes[t.quantity], dates.isin(days))
                 simulation_outcome = records.SimulationOutcome(
                     days=len(trajectory.dates), seconds=trajectory.seconds,
                     warnings=[records.WarningSummary(**vars(w)) for w in trajectory.warnings],

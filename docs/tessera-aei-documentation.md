@@ -26,7 +26,7 @@ inputs and outputs needed for reproducibility.
 | Calibrate parameters (MCMC, SOC anchor) into a new parameter set: `calibrate` (§15) | |
 | Save a run's state on chosen days and continue it exactly: `run --save-state`, `--continue-from` (§16) | |
 | Model registry and quantity dictionary (ORCHIMIC, CASSIA) | |
-| One-way coupling: CASSIA litter (needles, cones, fine roots, mycorrhiza, carbon to symbionts) into ORCHIMIC through a transfer mapping with a switch per category, single- and two-layer, with continuation (§17) | Stage B gate: donor budgets, restart of the all-litter run, closure |
+| One-way coupling: CASSIA litter (needles, cones, fine roots, mycorrhiza, carbon to symbionts) into ORCHIMIC through a transfer mapping with a switch per category, single- and two-layer, with continuation and a carbon and nitrogen budget from tree to soil (§17) | Stage B gate: review of the transfer contract, closure |
 | Evaluate CASSIA's own outputs (GPP, needle litter, tree size, foliage, ring widths) against stand observations, before and after dated management (§14.1) | |
 | Data catalogue (datasets, site record, input mappings); prepared inputs identical to the manuscript runs | |
 | Complete parameter sets with the origin of every value; identical to ORCHIMIC's manuscript arguments | |
@@ -705,7 +705,7 @@ prescribed series is unchanged. `needles_from_source: false` gives the prescribe
 (the control).
 
 **What a run keeps.** `sources/cassia/` (request, all CASSIA settings, CASSIA's daily outputs, its
-parameter tables, R and CASSIA identity, console log); `transfers/needle_litter.csv` (daily: what
+carbon budget, parameter tables, R and CASSIA identity, console log); `transfers/needle_litter.csv` (daily: what
 ORCHIMIC received per input category, and each litter category with its source, g C m⁻² d⁻¹). The
 Execution Record has `sources` (CASSIA's run: commit, settings, digests) and `transfers` (annual means
 per category and source, the check that the needle litter applied equals what CASSIA gave, CASSIA's
@@ -715,7 +715,8 @@ needle-litter C:N for comparison, a leaf-mass balance diagnostic).
 the control mapping equals the prescribed litter bit for bit; the needle replacement and the 70/30
 split; the applied CASSIA litter equals what CASSIA gave; ORCHIMIC fed the transfer file reproduces
 the coupled run bit for bit (replay); a coupled run continued from a saved state equals the
-uninterrupted run (CASSIA is rerun; the continuation checks the transferred inputs are identical).
+uninterrupted run, also with all of CASSIA's litter and from a day with litter still on the surface (CASSIA is rerun;
+the continuation checks the transferred inputs are identical).
 
 **More CASSIA litter (B2; D-077, D-078, D-094).** Mapping `hyytiala-litter-input-cassia` v1/v2 (algorithm
 `litter_input_vegetation`), experiments `orchimic-cassia-hyytiala/single-layer-litter.yaml` and
@@ -738,6 +739,27 @@ mapping (used by the B2 experiments since 2026-12-08, D-094) has `symbiont_carbo
 `belowground_closure: zero`: since CASSIA 169b1bd the mycorrhiza is built from the symbiont carbon and turns
 over in about 50 days, so that carbon reaches the soil as CASSIA's mycorrhiza litter; v1 also passed it as the
 closure and counted it twice (I-040). `hyytiala-litter-input-cassia-650` v1/v2 are the same at 650 trees ha⁻¹.
+
+**Budgets from tree to soil.** Every coupled run checks the whole chain and writes the result in its Execution
+Record. Residuals are recorded, never corrected.
+
+| Link | Where in the record | What is checked |
+|---|---|---|
+| CASSIA's pools | `sources.cassia.donor_budget` | needles, fine roots, mycorrhiza and the mycorrhiza's sugar reserve change every day by growth − litter; the cones shed equal the bud growth since the last shedding; sugar and starch change by GPP − growth − respiration − carbon to symbionts. `closed` is true when all residuals are within rounding |
+| CASSIA → transfer | `transfers.<id>.accounting` | what CASSIA gave × stand density / 10 = what was applied, per category and day |
+| Transfer → ORCHIMIC | `transfers.<id>.soil_receipt` | what ORCHIMIC took in, after its surface delay (M5), = what was transferred. The delay moves carbon in time, so the totals agree over the whole run and differ slightly on CASSIA's days |
+| Nitrogen | `transfers.<id>.nitrogen_accounting` | the nitrogen CASSIA's litter holds against the nitrogen ORCHIMIC adds |
+
+CASSIA lends sugar to stem cells while they enlarge and takes it back some days later, without writing this out. The
+sugar check therefore allows a loan: it may never be negative, and must be back to zero (within 1 mg C per tree) at
+the end of each year. The largest loan is recorded. With `organ_level_sugar` on, CASSIA writes no respiration and
+the sugar check is left out. Files: `sources/cassia/budget.csv` (daily pools and fluxes, kg C per tree) and
+`budget_residuals.csv`.
+
+**Nitrogen is not conserved across the coupling, by design.** The transfer carries carbon only; ORCHIMIC gives all litter one
+C:N per compartment (its own parameter), while CASSIA has its own C:N per litter type. The residual (received − given)
+is the nitrogen the coupled system adds (> 0) or loses (< 0). CASSIA has no nitrogen for cones, so cones are left out
+of the residual.
 
 **Comparing with the control and checking CASSIA:** the comparison and checking scripts for these runs are part
 of the project verification, outside this repository.

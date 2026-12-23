@@ -29,6 +29,7 @@ from pathlib import Path
 import pandas as pd
 
 from tessera_aei import compatibility, provenance
+from tessera_aei.adapters import cassia_budget
 from tessera_aei.catalogue import Catalogue
 from tessera_aei.registry import Registry, default_registry
 from tessera_aei.specification import ExperimentSpecification
@@ -38,7 +39,8 @@ CODE_PATHS = ("src", "R", "inst/include", "data", "DESCRIPTION", "NAMESPACE")
 OUTPUT_COLUMNS = ("needle_litter_carbon_per_tree", "needle_litter_nitrogen_per_tree",
                   "cone_litter_carbon_per_tree", "root_litter_carbon_per_tree",
                   "mycorrhiza_litter_carbon_per_tree", "symbiont_carbon_per_tree", "leaf_mass",
-                  "needle_growth", "needle_carbon_per_tree", "stem_diameter", "tree_height", "gross_primary_production")
+                  "needle_growth", "needle_carbon_per_tree", "stem_diameter", "tree_height", "gross_primary_production",
+                  "root_litter_nitrogen_per_tree", "mycorrhiza_litter_nitrogen_per_tree")
 
 
 def source_identity(model_dir: Path | str) -> dict:
@@ -211,8 +213,9 @@ def run(spec: ExperimentSpecification, catalogue: Catalogue, model_dir: Path | s
         work_dir: Path | str, registry: Registry | None = None) -> tuple[pd.DataFrame, dict]:
     """Run CASSIA over its driver period. Returns (daily outputs with column ``date``, record).
 
-    Files kept in ``work_dir``: request.csv, settings.csv, parameters_in.csv, outputs.csv,
-    parameters.csv, info.csv, cassia.log (console output)."""
+    Files kept in ``work_dir``: request.csv, settings.csv, parameters_in.csv, outputs.csv, budget.csv
+    (daily carbon pools and fluxes), budget_residuals.csv (daily residuals of the donor pools,
+    ``cassia_budget``), parameters.csv, info.csv, cassia.log (console output)."""
     registry = registry or default_registry()
     use = spec.implementations[name]
     if len(use.drivers) != 1:
@@ -239,6 +242,11 @@ def run(spec: ExperimentSpecification, catalogue: Catalogue, model_dir: Path | s
         raise RuntimeError(f"{name}: CASSIA failed (exit {done.returncode}):\n{tail}")
     outputs = pd.read_csv(work_dir / "outputs.csv", float_precision="round_trip")
     outputs["date"] = pd.to_datetime(outputs["date"])
+    # The donor budget: the organ-level sugar model writes no respiration, so its store cannot be checked
+    budget = pd.read_csv(work_dir / "budget.csv", float_precision="round_trip")
+    sugar_store = given.get("organ_level_sugar") == "false"
+    cassia_budget.residuals(budget, sugar_store).to_csv(work_dir / "budget_residuals.csv", index=False,
+                                                        float_format="%.17g", lineterminator="\n")
     info = dict(csv.reader((work_dir / "info.csv").open(encoding="utf-8")))
     info.pop("name", None)
     record = {
@@ -253,6 +261,7 @@ def run(spec: ExperimentSpecification, catalogue: Catalogue, model_dir: Path | s
         "seconds": round(seconds, 3),
         "parameter_tables_sha256": provenance.sha256_lf(work_dir / "parameters.csv"),
         "outputs_sha256": provenance.sha256_lf(work_dir / "outputs.csv"),
+        "donor_budget": cassia_budget.summarise(budget, sugar_store),
         "messages": _messages(done.stdout + done.stderr),
     }
     return outputs, record

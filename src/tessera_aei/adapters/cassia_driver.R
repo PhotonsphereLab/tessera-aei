@@ -13,7 +13,8 @@
 #      parameters, sperling and Throughfall from CASSIA::initialize_parameters(calibration = FALSE), as
 #      in the author's notebooks; "package": CASSIA_cpp's own defaults), sets the parameterisation's
 #      site values, and calls CASSIA_cpp() with every setting explicit;
-#   4. writes, to the request folder: outputs.csv (daily; date and the transfer outputs), parameters.csv
+#   4. writes, to the request folder: outputs.csv (daily; date and the transfer outputs), budget.csv
+#      (daily carbon pools and fluxes per tree, for the donor budget), parameters.csv
 #      (CASSIA's parameter tables actually used, long format) and info.csv (R and CASSIA identity).
 # Numbers are written with 17 significant digits so they read back exactly.
 
@@ -103,8 +104,31 @@ table <- data.frame(
   needle_carbon_per_tree = fmt(growth$leaf_mass),
   stem_diameter = fmt(out$Culm_Growth$culm_growth_diameter),
   tree_height = fmt(out$Culm_Growth$culm_growth_height),
-  gross_primary_production = fmt(out$Preles$GPP))
+  gross_primary_production = fmt(out$Preles$GPP),
+  root_litter_nitrogen_per_tree = fmt(turnover$root_litter_N),
+  mycorrhiza_litter_nitrogen_per_tree = fmt(turnover$mycorrhiza_litter_N))
 data.table::fwrite(table, file.path(folder, "outputs.csv"), quote = FALSE)
+
+# Carbon pools and fluxes for the donor budget (adapters/cassia_budget.py), kg C tree-1 (d-1).
+# GPP per tree as inside CASSIA: g C m-2 / no_trees * 10000 / 1000.
+no_trees <- if ("no_trees" %in% names(call_args)) call_args$no_trees else tables$parameters["no_trees", site]
+budget <- data.frame(
+  date = format(weather$dates, "%Y-%m-%d"),
+  gpp = fmt(out$Preles$GPP / no_trees * 10000 / 1000),
+  needle_pool = fmt(growth$leaf_mass), needle_growth = fmt(growth$needle_growth),
+  needle_litter = fmt(turnover$needle_litter),
+  root_pool = fmt(out$Culm_Growth$culm_growth_roots), root_growth = fmt(turnover$root_growth),
+  root_litter = fmt(turnover$root_litter),
+  mycorrhiza_pool = fmt(out$Culm_Growth$culm_growth_mycorrhiza),
+  mycorrhiza_growth = fmt(turnover$mycorrhiza_growth), mycorrhiza_litter = fmt(turnover$mycorrhiza_litter),
+  mycorrhiza_reserve = fmt(out$Sugar$mycorrhiza_carbon_balance),
+  symbiont_carbon = fmt(out$Sugar$sugar_to_mycorrhiza), exuded_carbon = fmt(out$Sugar$sugar_to_soil),
+  bud_growth = fmt(growth$bud_growth), cone_litter = fmt(turnover$cone_litter),
+  height_growth = fmt(growth$height_growth), stem_growth = fmt(growth$diameter_growth),
+  respiration_growth = fmt(growth$respiration_growth),
+  respiration_maintenance = fmt(growth$respiration_maintenance),
+  sugar_and_starch = fmt(out$Sugar$sugar + out$Sugar$starch))
+data.table::fwrite(budget, file.path(folder, "budget.csv"), quote = FALSE)
 
 # Parameter tables CASSIA used (the ones passed above; the others are the package's own).
 tables <- list(parameters_p = tables$parameters, sperling_p = tables$sperling, pPREL = tables$pPREL,

@@ -472,6 +472,12 @@ def litter_regime_step(spec: ExperimentSpecification, catalogue: Catalogue, traj
                 "run_mean": float(np.mean(applied[k]) * 365.25)} for k in kinds}
 
 
+def litter_c_to_n(spec: ExperimentSpecification, catalogue: Catalogue) -> dict[str, float]:
+    """C:N ORCHIMIC gives its litter input per compartment (one value for all litter; site record)."""
+    site = catalogue.sites[spec.domain.site]
+    return {c.kind: float(site.compartment(c.kind).properties["litter_c_to_n"].value) for c in spec.domain.compartments}
+
+
 # ====================================================================== outputs (A7)
 def source_identity(model_dir: Path | str) -> dict:
     """Repository state and code digest of an ORCHIMIC working copy."""

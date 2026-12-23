@@ -23,8 +23,11 @@ def _annual(x: np.ndarray, mask: np.ndarray | None = None) -> float:
 
 
 def summarise(spec: ExperimentSpecification, transfer: Transfer, details: dict, applied: dict,
-              source: pd.DataFrame | None, dates: pd.DatetimeIndex) -> dict:
-    """Accounting summary of one transfer for the execution record (g C m-2 yr-1 unless stated)."""
+              source: pd.DataFrame | None, dates: pd.DatetimeIndex,
+              destination_c_to_n: dict[str, float] | None = None) -> dict:
+    """Accounting summary of one transfer for the execution record (g C m-2 yr-1 unless stated).
+    ``destination_c_to_n``: the litter C:N the destination gives its inputs, per compartment; with it
+    the summary has the nitrogen residual (``nitrogen_accounting``)."""
     mapping = {"id": transfer.mapping.id, "version": transfer.mapping.version}
     out = {"quantity": transfer.quantity, "source": transfer.source, "destination": transfer.destination,
            "mapping": mapping, "stand_density_trees_per_ha": details["stand_density"],
@@ -45,6 +48,8 @@ def summarise(spec: ExperimentSpecification, transfer: Transfer, details: dict, 
         rows["total_applied_period_mean"] = _annual(total)
         per_kind[kind] = rows
     out["per_compartment"] = per_kind
+    if source is not None and details["covered_days"] and destination_c_to_n:
+        out["nitrogen_accounting"] = nitrogen_accounting(details, source, dates, destination_c_to_n)
     if "from_source" in details:
         out.update(_accounting_by_category(details, source, dates))
         return out
@@ -74,6 +79,63 @@ def summarise(spec: ExperimentSpecification, transfer: Transfer, details: dict, 
                 "note": "leaf_mass(t) - leaf_mass(t-1) + needle_litter(t) - needle_growth(t), kg C tree-1; "
                         "diagnostic only (CASSIA clamps leaf_mass at 0; growth units per CASSIA)",
             }
+    return out
+
+
+def nitrogen_accounting(details: dict, source: pd.DataFrame, dates: pd.DatetimeIndex,
+                        destination_c_to_n: dict[str, float]) -> dict:
+    """Nitrogen in the transferred litter: what the source says it holds against what the destination
+    receives. The transfer carries carbon only; the destination adds nitrogen from its own litter C:N,
+    so the two differ. The residual (received - given) is nitrogen the coupled system creates (> 0) or
+    loses (< 0); it is recorded, not corrected. ``None`` = the source has no nitrogen for that litter."""
+    if "from_source" in details:
+        parts = [(c, details["category_of"][c], column) for c, column in details["from_source"].items()]
+    else:
+        parts = [("needles", "pine_needles", "needle_litter_carbon_per_tree")]
+    series = source.set_index(pd.DatetimeIndex(source["date"])).reindex(dates)
+    mask = np.ones(len(dates), dtype=bool)
+    for _, _, column in parts:
+        mask &= series[column].notna().to_numpy()
+    rows, given_all, received_all, received_known = {}, 0.0, 0.0, 0.0
+    for category, label, column in parts:
+        carbon = {k: v[label]["from_model"][mask] for k, v in details["categories"].items()}
+        received = sum(c / destination_c_to_n[k] for k, c in carbon.items())
+        row = {"received_mean_g_m2_yr": _annual(received), "received_total_g_m2": float(received.sum())}
+        nitrogen = column.replace("_carbon_", "_nitrogen_")
+        if nitrogen in series and nitrogen != column:
+            given = series[nitrogen].to_numpy(dtype=float)[mask] * details["stand_density"] / 10.0
+            total = float(given.sum())
+            row |= {"given_mean_g_m2_yr": _annual(given), "given_total_g_m2": total,
+                    "source_c_to_n": float(sum(c.sum() for c in carbon.values()) / total) if total > 0 else None,
+                    "residual_mean_g_m2_yr": _annual(received - given),
+                    "max_abs_daily_residual_g_m2": float(np.max(np.abs(received - given)))}
+            given_all += total
+            received_known += row["received_total_g_m2"]
+        else:
+            row |= {"given_mean_g_m2_yr": None, "residual_mean_g_m2_yr": None}
+        received_all += row["received_total_g_m2"]
+        rows[category] = row
+    years = mask.sum() / DAYS_PER_YEAR
+    return {"destination_c_to_n": dict(destination_c_to_n), "by_category": rows,
+            "given_mean_g_m2_yr": given_all / years, "received_mean_g_m2_yr": received_all / years,
+            "residual_mean_g_m2_yr": (received_known - given_all) / years,
+            "note": "g N m-2 yr-1 on the days the source covers; the residual counts only litter whose nitrogen the source gives"}
+
+
+def soil_receipt(applied: dict, received: dict, covered: np.ndarray) -> dict:
+    """Litter carbon transferred (before the destination's own surface delay) against what the
+    destination took in, per compartment [g C m-2]. The delay moves carbon in time, so the totals agree
+    over the whole run and differ on the days the source covers (carbon still on the surface, or arriving
+    from before)."""
+    out = {}
+    for kind, categories in applied.items():
+        given = np.sum(list(categories.values()), axis=0)
+        got = np.asarray(received[kind], dtype=float)
+        total = float(given.sum())
+        out[kind] = {"transferred_total_g_m2": total, "received_total_g_m2": float(got.sum()),
+                     "relative_residual": float((got.sum() - total) / total) if total else None,
+                     "covered_days_transferred_g_m2": float(given[covered].sum()),
+                     "covered_days_received_g_m2": float(got[covered].sum())}
     return out
 
 
