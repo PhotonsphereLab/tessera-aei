@@ -22,6 +22,8 @@ from tessera_aei.transfers import CATEGORIES
 ROLE = "management_disturbance"
 ALGORITHM = "management"
 PARAMETERS = {"record", "reduce_stand", "fine_residue", "woody_residue", "foliage_residue_delay_days", "dead_wood_decay"}
+# own delay of the residue, per litter part; the fine-root one is optional (absent = no delay)
+DELAYS = {"needles": "foliage_residue_delay_days", "fine_roots": "fine_root_residue_delay_days"}
 # litter parts that can be reduced: the source categories of the litter transfer and the prescribed rest
 PARTS = {**{name: entry for name, (_, _, entry) in CATEGORIES.items()}, "other_aboveground": "aboveground"}
 # pools of the vegetation model that become litter when a tree is removed: (litter part, stock per tree)
@@ -46,6 +48,11 @@ def mapping_of(spec: ExperimentSpecification, catalogue: Catalogue) -> MappingDe
     return catalogue.mapping(a.mapping.id, a.mapping.version)
 
 
+def _delays(mapping: MappingDefinition) -> dict[str, float | None]:
+    """Own delay of the residue [mean days] per litter part, None = no own delay."""
+    return {part: mapping.value(name) if name in mapping.parameters else None for part, name in DELAYS.items()}
+
+
 def record_of(mapping: MappingDefinition, catalogue: Catalogue) -> ManagementRecord | None:
     ref = mapping.value("record")
     return catalogue.management.get((ref["id"], int(ref["version"])))
@@ -64,8 +71,8 @@ def problems(spec: ExperimentSpecification, catalogue: Catalogue, recipes: dict[
     where = f"mapping {mapping.id}"
     if mapping.algorithm != ALGORITHM:
         return [f"{where}: '{mapping.algorithm}' is not the management algorithm"]
-    if set(mapping.parameters) != PARAMETERS:
-        return [f"{where}: needs exactly the parameters {sorted(PARAMETERS)}"]
+    if set(mapping.parameters) - {DELAYS["fine_roots"]} != PARAMETERS:
+        return [f"{where}: needs the parameters {sorted(PARAMETERS)} (optional: {DELAYS['fine_roots']})"]
     record = record_of(mapping, catalogue)
     if record is None:
         return [f"{where}: its management record is not in the catalogue"]
@@ -81,9 +88,9 @@ def problems(spec: ExperimentSpecification, catalogue: Catalogue, recipes: dict[
         out.append(f"{where}: reduce_stand and fine_residue take true or false")
     if mapping.value("woody_residue") not in ("release", "not_represented"):
         out.append(f"{where}: woody_residue must be 'release' or 'not_represented'")
-    delay = mapping.value("foliage_residue_delay_days")
-    if delay is not None and not (isinstance(delay, (int, float)) and not isinstance(delay, bool) and delay > 0):
-        out.append(f"{where}: foliage_residue_delay_days must be null or a number above 0")
+    for part, delay in _delays(mapping).items():
+        if delay is not None and not (isinstance(delay, (int, float)) and not isinstance(delay, bool) and delay > 0):
+            out.append(f"{where}: {DELAYS[part]} must be null or a number above 0")
     rates = mapping.value("dead_wood_decay")
     first = None
     for e in record.events:
@@ -136,7 +143,7 @@ def apply(mapping: MappingDefinition, catalogue: Catalogue, dates: pd.DatetimeIn
     record = record_of(mapping, catalogue)
     reduce = [p for p, on in mapping.value("reduce_stand").items() if on]
     fine, release = mapping.value("fine_residue"), mapping.value("woody_residue") == "release"
-    own_delay = mapping.value("foliage_residue_delay_days")
+    delays = _delays(mapping)
     density = details["stand_density"]
     series = source.set_index(pd.DatetimeIndex(source["date"]))
     zeros = lambda: np.zeros(len(dates))                                                             # noqa: E731
@@ -198,11 +205,12 @@ def apply(mapping: MappingDefinition, catalogue: Catalogue, dates: pd.DatetimeIn
             out[kind][PARTS[p]][changed] -= less[changed]
             reduction[p] += less
 
-    # residue of the removed trees; foliage optionally with its own delay instead of the soil model's
+    # residue of the removed trees, optionally with its own delay (for foliage instead of the soil model's)
     arriving, waiting = dict(residue), 0.0
-    if own_delay is not None:
-        stock, arriving["needles"] = dead_wood.first_order(residue["needles"], 1.0 / own_delay)
-        waiting = float(stock[-1])
+    for p, days in delays.items():
+        if days is not None:
+            stock, arriving[p] = dead_wood.first_order(residue[p], 1.0 / days)
+            waiting += float(stock[-1])
     if fine:
         for kind in out:
             for p, amount in arriving.items():
@@ -212,7 +220,7 @@ def apply(mapping: MappingDefinition, catalogue: Catalogue, dates: pd.DatetimeIn
                 if split is None:
                     raise ValueError(f"mapping {mapping.id}: the litter transfer takes no {p} from the vegetation model, so removed {p} "
                                      "have no place to go (set fine_residue: false)")
-                category = UNDELAYED if p == "needles" and own_delay is not None else PARTS[p]
+                category = UNDELAYED if p == "needles" and delays[p] is not None else PARTS[p]
                 target = out[kind].setdefault(category, zeros())
                 target[amount > 0] += (amount * split[kind])[amount > 0]
 
@@ -226,7 +234,7 @@ def apply(mapping: MappingDefinition, catalogue: Catalogue, dates: pd.DatetimeIn
     summary = {
         "mapping": {"id": mapping.id, "version": mapping.version}, "management_record": {"id": record.id, "version": record.version},
         "reduced_litter_parts": reduce, "fine_residue": fine, "woody_residue": mapping.value("woody_residue"),
-        "foliage_residue_delay_days": own_delay, "events": events,
+        **{name: delays[p] for p, name in DELAYS.items()}, "events": events,
         "litter_balance": {"transferred_g_m2": before, "less_from_removed_trees_g_m2": taken, "residue_added_g_m2": given,
                            "residue_waiting_at_end_g_m2": waiting, "with_management_g_m2": after,
                            "residual_g_m2": after - (before - taken + given)},

@@ -5,6 +5,8 @@ All notable changes to TESSERA-AEI. Dates are YYYY-MM-DD.
 ## [Unreleased]
 
 ### Added
+- 2026-12-25 — Management: the fine-root residue can have its own exponential delay (`fine_root_residue_delay_days`, optional), as the
+  foliage residue. Mappings without it give the same results as before.
 - 2026-12-25 — Management of the stand (role `management_disturbance`; modules `management`, `dead_wood`; documentation §18): dated thinning
   and understorey clearing change the litter that goes to the soil model, with the residue as litter, wood in separate first-order
   dead-wood pools, and a carbon ledger in the record. Days before the first event are identical to the run without management.

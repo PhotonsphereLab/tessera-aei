@@ -805,7 +805,7 @@ of the project verification, outside this repository.
 The role `management_disturbance` simulates dated events in a coupled run (§17). Module `management`; dead wood in `dead_wood`.
 
 ```yaml
-management_disturbance: {mode: prescribed, mapping: {id: smear2-management, version: 1}}
+management_disturbance: {mode: prescribed, mapping: {id: smear2-management, version: 2}}
 ```
 
 It works between the models, after the litter transfer:
@@ -825,7 +825,7 @@ It works between the models, after the litter transfer:
 
 `validate` refuses anything else. Calibration of an experiment with management is not available.
 
-### 18.2 Settings of the mapping (algorithm `management`; all required)
+### 18.2 Settings of the mapping (algorithm `management`; all required unless marked)
 
 | Parameter | Meaning |
 |---|---|
@@ -834,6 +834,7 @@ It works between the models, after the litter transfer:
 | `fine_residue` | `true` = the removed share of the vegetation model's own needles, fine roots and mycorrhiza (stock on the day before the event) becomes litter, so carbon is conserved between the models. Foliage of trees the model does not have (understorey) comes from the record |
 | `woody_residue` | `release` = dead-wood pools; `not_represented` = only listed in the ledger |
 | `foliage_residue_delay_days` | `null` = the soil model's own surface delay; a number = mean days of an exponential delay for the foliage residue only |
+| `fine_root_residue_delay_days` | optional; mean days of an exponential delay for the fine-root residue. Absent or `null` = no delay |
 | `dead_wood_decay` | per material `k`, `low`, `high` in yr⁻¹, first order |
 
 ### 18.3 What it writes

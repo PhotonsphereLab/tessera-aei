@@ -137,6 +137,16 @@ def test_foliage_with_its_own_delay_passes_the_soil_models_delay():
     np.testing.assert_allclose(total[year][1:] / total[year][:-1], np.exp(-1 / 700))
 
 
+def test_fine_roots_with_their_own_delay_stay_belowground_and_carbon_closes():
+    _, litter, m = run(reduce_stand=OFF["reduce_stand"], fine_root_residue_delay_days=700)
+    more = {c: sum(m.litter[k][c] - litter[k][c] for k in SPLIT) for c in ("aboveground", "belowground", "mycorrhizal")}
+    after = np.asarray(DAYS > "2020-02-20")
+    np.testing.assert_allclose(more["belowground"][after][1:] / more["belowground"][after][:-1], np.exp(-1 / 700), rtol=1e-6)
+    b = m.record["litter_balance"]
+    assert more["belowground"].sum() + b["residue_waiting_at_end_g_m2"] == pytest.approx(0.4 * 100)
+    assert more["aboveground"].sum() == pytest.approx(40 + 80) and more["mycorrhizal"].sum() == pytest.approx(20)
+
+
 def test_first_order_pool():
     stock, lost = dead_wood.first_order(np.r_[100.0, np.zeros(3652)], 0.058 / 365.25)
     assert stock[-1] == pytest.approx(100 * np.exp(-0.058 * 3653 / 365.25)) and stock[-1] + lost.sum() == pytest.approx(100)
@@ -187,6 +197,7 @@ def test_valid_management_has_no_problems():
     ({"m": mapping(reduce_stand={"leaves": True})}, "unknown litter parts"),
     ({"m": mapping(woody_residue="litter")}, "'release' or 'not_represented'"),
     ({"m": mapping(foliage_residue_delay_days=0)}, "above 0"),
+    ({"m": mapping(fine_root_residue_delay_days=-1)}, "fine_root_residue_delay_days must be"),
     ({"m": mapping(dead_wood_decay={"stems": RATES["stems"]})}, "for 'stumps'"),
     ({"r": record(kind=None)}, "cannot be simulated"),
     ({"r": record(end="2027-01-01")}, "not inside the simulated period"),
