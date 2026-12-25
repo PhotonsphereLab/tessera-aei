@@ -236,8 +236,23 @@ application unless stated, and give a warning.
 | `carbon_use_efficiency` | **`allison`** (M4) | `constant` (original), `manzoni` |
 | `dormancy` | **`temperature_gate`** (M3) | `substrate_only` (original) |
 | `dormancy_stress` | **`temperature`** (M3, Eq. 6) | `temperature_or_moisture` (ORCHIMIC's built-in default) |
-| `aboveground_litter_delay` | **gamma kernel, `shape: 2`, `mean_days: 180`** (M5) | off (null), `exponential`, other values |
+| `aboveground_litter_delay` | **gamma kernel, `shape: 2`, `mean_days: 180`** (M5), over the whole period | off (null), `exponential`, other values, `calculation: forward_only` (below) |
 | `doc_don_transfer` (two-layer only, cannot be off) | **`dom_c_to_n: 45`** (M6) | other values |
+
+**Two ways to compute the surface delay.** Both use the same kernel (gamma, 180 days), which sets when heterotrophic respiration
+peaks and how much falls in winter.
+
+| `calculation` | Litter on the surface at the start | Total | A day depends on |
+|---|---|---|---|
+| not given, or `whole_period` (manuscript) | none | one factor over the whole period makes the total arriving equal the total shed | all days, later ones too |
+| `forward_only`, with `history_years: N` | from the mean year of the first N complete calendar years | arrived = shed + on the surface at the start − at the end | earlier days, and the first N years |
+
+Use `forward_only` when litter changes at a date and earlier days must stay identical (management, branches). Such a change must
+come after the N history years.
+
+```yaml
+aboveground_litter_delay: {kernel: gamma, shape: 2, mean_days: 180, calculation: forward_only, history_years: 9}
+```
 
 Initialisation: methods `convergence`, `fixed_duration`, `checkpoint`; settings `forcing`
 (**`constant_effective`**) and `litter_regime` (**`legacy`**; `current` experimental).
@@ -379,7 +394,7 @@ the mean applied in the run (the step at the transition is part of the method).
 
 ORCHIMIC inputs: soil temperature and moisture and litter input per compartment from the
 prepared inputs (§9); the aboveground litter delay (recipe `aboveground_litter_delay`) is
-ORCHIMIC's own and is applied to the whole period before the run, as in the manuscript. N
+ORCHIMIC's own and is applied to the whole period before the run, as in the manuscript (or forward only, §7). N
 deposition must equal ORCHIMIC's constant site value.
 
 Two-layer, each day: humus step; DOC export min(DOC_frac × R_h,humus, 0.95 × available C) and DON
@@ -767,7 +782,7 @@ Record. Residuals are recorded, never corrected.
 |---|---|---|
 | CASSIA's pools | `sources.cassia.donor_budget` | needles, fine roots, mycorrhiza and the mycorrhiza's sugar reserve change every day by growth − litter; the cones shed equal the bud growth since the last shedding; sugar and starch change by GPP − growth − respiration − carbon to symbionts. `closed` is true when all residuals are within rounding |
 | CASSIA → transfer | `transfers.<id>.accounting` | what CASSIA gave × stand density / 10 = what was applied, per category and day |
-| Transfer → ORCHIMIC | `transfers.<id>.soil_receipt` | what ORCHIMIC took in, after its surface delay (M5), = what was transferred. The delay moves carbon in time, so the totals agree over the whole run and differ slightly on CASSIA's days |
+| Transfer → ORCHIMIC | `transfers.<id>.soil_receipt` | what ORCHIMIC took in, after its surface delay (M5), = what was transferred. The delay moves carbon in time, so the totals agree over the whole run and differ slightly on CASSIA's days. With the forward-only delay the litter on the surface at the start and end is listed and counted |
 | Nitrogen | `transfers.<id>.nitrogen_accounting` | the nitrogen CASSIA's litter holds against the nitrogen ORCHIMIC adds |
 
 CASSIA lends sugar to stem cells while they enlarge and takes it back some days later, without writing this out. The

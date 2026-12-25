@@ -64,6 +64,7 @@ class OptionField(_Frozen):
     maximum: float | None = None
     exclusive_minimum: bool = False
     required: bool = True
+    only_with: dict[Name, str] = Field(default_factory=dict)   # needed if, and allowed only if, these fields have these values
     native: str | None = None                  # native switch set by this field
 
     def problems(self, value: Any) -> list[str]:
@@ -126,8 +127,11 @@ class Option(_Frozen):
             return ["expected a mapping of fields (or null to switch off)"]
         out = [f"unknown field '{k}'" for k in sorted(set(value) - set(self.fields))]
         for name, spec in self.fields.items():
+            applies = all(value.get(k) == v for k, v in spec.only_with.items())
+            if name in value and not applies:
+                out.append(f"field '{name}' is only allowed with " + ", ".join(f"{k}: {v}" for k, v in spec.only_with.items()))
             if name not in value:
-                if spec.required:
+                if spec.required if not spec.only_with else applies:
                     out.append(f"missing field '{name}'")
                 continue
             out += [f"{name}: {p}" for p in spec.problems(value[name])]

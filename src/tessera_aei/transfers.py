@@ -167,20 +167,26 @@ def nitrogen_accounting(details: dict, source: pd.DataFrame, dates: pd.DatetimeI
             "note": "g N m-2 yr-1 on the days the source covers; the residual counts only litter whose nitrogen the source gives"}
 
 
-def soil_receipt(applied: dict, received: dict, covered: np.ndarray) -> dict:
+def soil_receipt(applied: dict, received: dict, covered: np.ndarray, surface: dict | None = None) -> dict:
     """Litter carbon transferred (before the destination's own surface delay) against what the
     destination took in, per compartment [g C m-2]. The delay moves carbon in time, so the totals agree
     over the whole run and differ on the days the source covers (carbon still on the surface, or arriving
-    from before)."""
+    from before). ``surface``: litter on the surface at the start and end of the run per compartment, for a
+    destination that keeps it apart (forward-only delay); the balance is then received = transferred +
+    start - end."""
     out = {}
     for kind, categories in applied.items():
         given = np.sum(list(categories.values()), axis=0)
         got = np.asarray(received[kind], dtype=float)
         total = float(given.sum())
+        held = (surface or {}).get(kind)
+        expected = total + (held["start"] - held["end"] if held else 0.0)
         out[kind] = {"transferred_total_g_m2": total, "received_total_g_m2": float(got.sum()),
-                     "relative_residual": float((got.sum() - total) / total) if total else None,
+                     "relative_residual": float((got.sum() - expected) / total) if total else None,
                      "covered_days_transferred_g_m2": float(given[covered].sum()),
                      "covered_days_received_g_m2": float(got[covered].sum())}
+        if held:
+            out[kind] |= {"on_surface_start_g_m2": held["start"], "on_surface_end_g_m2": held["end"]}
     return out
 
 

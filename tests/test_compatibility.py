@@ -88,6 +88,10 @@ INCOMPATIBLE = {
         aboveground_litter_delay={"kernel": "gamma"}), "missing field 'mean_days'"),
     "group number out of range": (lambda d: orchimic(d)["recipe"].update(
         aboveground_litter_delay={"kernel": "gamma", "shape": 2, "mean_days": -5}), "must be > 0"),
+    "forward-only delay without history": (lambda d: orchimic(d)["recipe"].update(aboveground_litter_delay={
+        "kernel": "gamma", "shape": 2, "mean_days": 180, "calculation": "forward_only"}), "missing field 'history_years'"),
+    "history without forward-only delay": (lambda d: orchimic(d)["recipe"].update(aboveground_litter_delay={
+        "kernel": "gamma", "shape": 2, "mean_days": 180, "history_years": 9}), "only allowed with calculation: forward_only"),
     "required role inactive": (lambda d: d["roles"].update(thermal_state={"mode": "inactive"}) or
                                d["data"].__setitem__(0, d["data"][0]),
                                "requires soil_temperature from thermal_state, which is inactive"),
@@ -183,6 +187,9 @@ def test_two_layer_known_issue_is_warned():
      "recipe moisture_response = 'quadratic' is experimental (validated: 'yan_nc')"),
     (lambda d: orchimic(d)["recipe"].update(aboveground_litter_delay=None),
      "recipe aboveground_litter_delay = None is experimental"),
+    (lambda d: orchimic(d)["recipe"].update(aboveground_litter_delay={
+        "kernel": "gamma", "shape": 2, "mean_days": 180, "calculation": "forward_only", "history_years": 9}),
+     "'calculation': 'forward_only'"),
     (lambda d: orchimic(d)["recipe"].update(dormancy_stress="temperature_or_moisture"),
      "recipe dormancy_stress = 'temperature_or_moisture' is experimental"),
     (lambda d: d["initialisation"]["orchimic"]["settings"].update(litter_regime="current"),

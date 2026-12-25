@@ -143,7 +143,8 @@ def run_experiment(spec: ExperimentSpecification, catalogue: Catalogue, model_di
                     if t.quantity in trajectory.fluxes:
                         days = pd.DatetimeIndex(source_outputs[t.source]["date"])
                         transfer_records[t.id]["soil_receipt"] = transfers.soil_receipt(
-                            transferred[t.quantity], trajectory.fluxes[t.quantity], dates.isin(days))
+                            transferred[t.quantity], trajectory.fluxes[t.quantity], dates.isin(days),
+                            trajectory.surface_litter)
                 simulation_outcome = records.SimulationOutcome(
                     days=len(trajectory.dates), seconds=trajectory.seconds,
                     warnings=[records.WarningSummary(**vars(w)) for w in trajectory.warnings],

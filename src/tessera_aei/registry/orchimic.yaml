@@ -138,9 +138,16 @@ recipe:
       kernel:    {kind: choice, allowed: [gamma, exponential], native: R18_KERNEL}
       shape:     {kind: number, minimum: 0, exclusive_minimum: true, required: false, native: R18_GAMMA_ALPHA}
       mean_days: {kind: number, minimum: 0, exclusive_minimum: true, native: R15_TAU_DAYS}
+      calculation: {kind: choice, allowed: [whole_period, forward_only], required: false}   # done by the adapter; not given = whole_period
+      history_years: {kind: number, minimum: 1, only_with: {calculation: forward_only}}
     notes: >
-      Gamma kernel, shape 2, mean lag 180 days. Switching the delay off (null) is for
+      Gamma kernel, shape 2, mean lag 180 days: chosen with tests on the seasonal course of
+      heterotrophic respiration (date of the peak, winter share). Switching the delay off (null) is for
       development comparisons only; the model does not reproduce the site without it.
+      calculation: whole_period = ORCHIMIC's own (manuscript): no litter before the first day, then one
+      factor over the whole period, so a day depends on later days too. forward_only = the same kernel without the
+      factor; the litter already on the surface comes from the mean year of the first history_years
+      complete calendar years, so a day after them depends on earlier days only.
 
   doc_don_transfer:                                                    # manuscript M6
     kind: group

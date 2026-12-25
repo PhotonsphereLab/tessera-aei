@@ -35,6 +35,7 @@ class Trajectory:
     states: dict[str, dict[str, np.ndarray]] | None = None   # {kind: {variable: (days, ...)}} if kept
     seconds: float = 0.0
     warnings: list[WarningCount] = field(default_factory=list)
+    surface_litter: dict[str, dict[str, float]] | None = None  # {kind: start, end [g C m-2]}, if the model keeps it apart
 
 
 @dataclass

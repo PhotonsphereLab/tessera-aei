@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+import pandas as pd
 
 from tessera_aei import checkpoint, compatibility, initialisation, provenance, records, simulation
 from tessera_aei import identity as ident
@@ -386,11 +387,49 @@ class _Daily(simulation.DailyModel):
         return {k: {v: np.asarray(a) for v, a in st.items()} for k, st in states.items()}
 
 
-def orchimic_inputs(spinup, prepared: dict, layers: dict, environment: dict[str, str]) -> dict:
+def forward_delay(kernel: np.ndarray, litter: np.ndarray, dates, history_years: int) -> tuple[np.ndarray, float, float]:
+    """Delayed litter without ORCHIMIC's whole-period factor: (litter arriving per day, litter on the
+    surface at the start, at the end). ``kernel``: share arriving 0, 1, ... days after shedding (sum 1).
+
+    Litter shed before the first day is the mean year (per calendar day) of the first ``history_years``
+    complete calendar years. A day after those years depends on earlier days only. Conservation:
+    arrived = shed + on the surface at the start - on the surface at the end."""
+    dates = pd.DatetimeIndex(dates)
+    if history_years != int(history_years):
+        raise ValueError(f"history_years must be a whole number, not {history_years}")
+    first = dates[0].year + (0 if (dates[0].month, dates[0].day) == (1, 1) else 1)
+    last = first + int(history_years) - 1
+    if dates[-1] < pd.Timestamp(year=last, month=12, day=31):
+        raise ValueError(f"history_years: the run has fewer than {int(history_years)} complete calendar years")
+    used = (dates.year >= first) & (dates.year <= last)
+    # 29 February counts as 28 February, so every calendar day has history_years values
+    calendar = lambda d: d.month * 100 + np.where((d.month == 2) & (d.day == 29), 28, d.day)     # noqa: E731
+    mean_year = pd.Series(np.asarray(litter, dtype=float)[used]).groupby(calendar(dates[used])).mean()
+    before = pd.date_range(end=dates[0] - pd.Timedelta(days=1), periods=len(kernel), freq="D")
+    history = mean_year.reindex(calendar(before)).to_numpy()
+    n = len(history)
+    arriving = np.convolve(np.concatenate([history, litter]), kernel, mode="full")
+    start = float(np.convolve(history, kernel, mode="full")[n:].sum())
+    return arriving[n:n + len(litter)], start, float(arriving[n + len(litter):].sum())
+
+
+def delay_kernel(spinup, tau: float, kernel: str, alpha: float) -> np.ndarray:
+    """ORCHIMIC's own delay kernel, read from its function as the response to litter of a single day (the
+    series has the kernel's length, so ORCHIMIC's whole-period factor is 1)."""
+    impulse = np.zeros(int(max(60, 6 * tau)))
+    impulse[0] = 1.0
+    return spinup.apply_aboveground_delay(impulse, tau, kernel, alpha)
+
+
+def orchimic_inputs(spinup, prepared: dict, layers: dict, environment: dict[str, str],
+                    delay: dict | None = None, surface: dict | None = None) -> dict:
     """Prepared daily inputs (registry units) -> ORCHIMIC's daily inputs per compartment:
-    T [K], H [m3 m-3], litter carbon [g C kg-1 soil h-1] with ORCHIMIC's aboveground delay applied
-    to the whole period (``spinup.apply_aboveground_delay``, M5; whole-period rescaling, I-025).
+    T [K], H [m3 m-3], litter carbon [g C kg-1 soil h-1] with ORCHIMIC's aboveground delay (M5):
+    applied to the whole period with its whole-period factor (``spinup.apply_aboveground_delay``), or, if the
+    recipe ``delay`` says ``calculation: forward_only``, with ``forward_delay``; ``surface`` then receives the
+    litter on the surface at the start and end [g C m-2] per compartment.
     N deposition must equal the constant site value ORCHIMIC uses."""
+    forward = bool(delay) and delay.get("calculation") == "forward_only"
     tau = float(environment.get("R15_TAU_DAYS", "180"))
     kernel = environment.get("R18_KERNEL", "exponential").lower()
     alpha = float(environment.get("R18_GAMMA_ALPHA", "2.0"))
@@ -398,7 +437,15 @@ def orchimic_inputs(spinup, prepared: dict, layers: dict, environment: dict[str,
     for kind, layer in layers.items():
         mass = layer["mass_kgm2"]
         litter = prepared["litter_carbon_input"][kind]
-        lcin = (spinup.apply_aboveground_delay(litter["aboveground"] / mass / 24.0, tau, kernel, alpha)
+        if forward:
+            aboveground, start, end = forward_delay(delay_kernel(spinup, tau, kernel, alpha),
+                                                    litter["aboveground"] / mass / 24.0, prepared["dates"],
+                                                    delay["history_years"])
+            if surface is not None:
+                surface[kind] = {"start": start * mass * 24.0, "end": end * mass * 24.0}
+        else:
+            aboveground = spinup.apply_aboveground_delay(litter["aboveground"] / mass / 24.0, tau, kernel, alpha)
+        lcin = (aboveground
                 + litter["belowground"] / mass / 24.0 + litter["mycorrhizal"] / mass / 24.0)
         deposition = prepared["nitrogen_deposition"][kind] / mass / 24.0
         if np.ptp(deposition) != 0 or not np.isclose(deposition[0], layer["ANin_gnkgh"], rtol=1e-12, atol=0):
@@ -447,7 +494,9 @@ def run_historical(spec: ExperimentSpecification, catalogue: Catalogue, model_di
                  "doc_don_cn": float(recipe["doc_don_transfer"]["dom_c_to_n"])}
     states = None if initial_states is None else         {k: {v: np.array(a, copy=True) for v, a in initial_states[k].items()} for k in kinds}
     with adapter.session(environment) as spinup:
-        daily = daily_inputs or orchimic_inputs(spinup, prepared, layers, environment)
+        surface = {}
+        daily = daily_inputs or orchimic_inputs(spinup, prepared, layers, environment,
+                                                recipe["aboveground_litter_delay"], surface)
         digest = continuation.input_digest(daily)
         if start is not None and input_digest != digest:
             raise ValueError("the daily inputs differ from those of the saved run (data, mapping or "
@@ -456,6 +505,7 @@ def run_historical(spec: ExperimentSpecification, catalogue: Catalogue, model_di
         trajectory = simulation.run_daily(
             model, states, prepared["dates"], keep_states, start=start, save_days=save_days,
             on_save=None if on_save is None else (lambda partial: on_save(partial, digest)))
+    trajectory.surface_litter = surface or None
     return trajectory
 
 

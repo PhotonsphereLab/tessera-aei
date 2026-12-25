@@ -5,6 +5,11 @@ All notable changes to TESSERA-AEI. Dates are YYYY-MM-DD.
 ## [Unreleased]
 
 ### Added
+- 2026-12-25 — ORCHIMIC's surface delay of aboveground litter can be computed forward only (recipe
+  `aboveground_litter_delay`: `calculation: forward_only` with `history_years`): the same kernel, taken from ORCHIMIC,
+  without the factor over the whole period, so later litter never changes earlier days. Records then list the litter
+  on the surface at the start and end (`soil_receipt`). Experimental; without the setting the manuscript calculation is used and
+  model results are unchanged. The registry's identity changes, so resolved experiments get a new digest.
 - 2026-12-23 — Transfer contract in every coupled run's record (`transfers.<id>.contract`): substance, source pool, units, timing,
   arrival delay, depth split, litter quality and mapping of each transferred category. A run now stops on a source
   quantity of another unit, element or time support, on depth parts that do not sum to 1, and on missing days or values in the
