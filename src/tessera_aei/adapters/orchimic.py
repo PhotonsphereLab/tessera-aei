@@ -447,6 +447,11 @@ def orchimic_inputs(spinup, prepared: dict, layers: dict, environment: dict[str,
             aboveground = spinup.apply_aboveground_delay(litter["aboveground"] / mass / 24.0, tau, kernel, alpha)
         lcin = (aboveground
                 + litter["belowground"] / mass / 24.0 + litter["mycorrhizal"] / mass / 24.0)
+        unknown = set(litter) - {"aboveground", "belowground", "mycorrhizal", "aboveground_residue"}
+        if unknown:
+            raise ValueError(f"{kind}: unknown litter categories {sorted(unknown)}")
+        if "aboveground_residue" in litter:             # management residue that already had its own delay
+            lcin = lcin + litter["aboveground_residue"] / mass / 24.0
         deposition = prepared["nitrogen_deposition"][kind] / mass / 24.0
         if np.ptp(deposition) != 0 or not np.isclose(deposition[0], layer["ANin_gnkgh"], rtol=1e-12, atol=0):
             raise ValueError(f"{kind}: N deposition is not the constant site value ORCHIMIC uses")

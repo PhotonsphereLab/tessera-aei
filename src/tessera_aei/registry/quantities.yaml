@@ -4,7 +4,7 @@
 # Fluxes and transfers are mean rates over the time step (time_support: step_mean), so their
 # values do not depend on the step length; a total over a step = rate x step length.
 
-version: 7
+version: 8
 
 quantities:
 
@@ -167,6 +167,22 @@ quantities:
 
   needle_carbon_per_tree:
     definition: Carbon in the needles of one tree at the end of the time step. Per tree; conversion to an area needs a stand density (a mapping).
+    kind: state
+    unit: kg C tree-1
+    time_support: instantaneous
+    space_support: [site]
+    material: C
+
+  fine_root_carbon_per_tree:
+    definition: Carbon in the fine roots of one tree at the end of the time step. Per tree; conversion to an area needs a stand density (a mapping).
+    kind: state
+    unit: kg C tree-1
+    time_support: instantaneous
+    space_support: [site]
+    material: C
+
+  mycorrhiza_carbon_per_tree:
+    definition: Carbon in the ectomycorrhizal mycelium of one tree at the end of the time step. Per tree; conversion to an area needs a stand density (a mapping).
     kind: state
     unit: kg C tree-1
     time_support: instantaneous

@@ -5,6 +5,11 @@ All notable changes to TESSERA-AEI. Dates are YYYY-MM-DD.
 ## [Unreleased]
 
 ### Added
+- 2026-12-25 — Management of the stand (role `management_disturbance`; modules `management`, `dead_wood`; documentation §18): dated thinning
+  and understorey clearing change the litter that goes to the soil model, with the residue as litter, wood in separate first-order
+  dead-wood pools, and a carbon ledger in the record. Days before the first event are identical to the run without management.
+  Management records can hold the share of the stand removed and the destination of each material; records with dates only keep their
+  identity. CASSIA also gives the carbon in fine roots and mycorrhiza (quantities v8). Runs without management: results unchanged.
 - 2026-12-25 — ORCHIMIC's surface delay of aboveground litter can be computed forward only (recipe
   `aboveground_litter_delay`: `calculation: forward_only` with `history_years`): the same kernel, taken from ORCHIMIC,
   without the factor over the whole period, so later litter never changes earlier days. Records then list the litter

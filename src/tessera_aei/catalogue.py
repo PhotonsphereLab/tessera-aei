@@ -17,7 +17,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_serializer, model_validator
 
 from tessera_aei import provenance
 from tessera_aei.parameterisation import Parameterisation
@@ -134,21 +134,72 @@ class MappingDefinition(_Frozen):
 
 # ---------------------------------------------------------------- management
 
+class Amount(_Frozen):
+    """Carbon [g C m-2 of ground] with its source; ``low`` / ``high``: range, if known."""
+    value: float = Field(ge=0)
+    source: str
+    low: float | None = None
+    high: float | None = None
+
+
+class StandReduction(_Frozen):
+    """Share of the stand's trees removed, measured by ``basis``."""
+    basis: Literal["foliage", "basal_area", "tree_number"]
+    value: float = Field(gt=0, le=1)
+    source: str
+    low: float | None = None
+    high: float | None = None
+
+
+class RemovedMaterial(_Frozen):
+    """Carbon [g C m-2 of ground] of one kind of material, and where it went."""
+    id: Name
+    substance: Literal["foliage", "wood"]
+    source_pool: str
+    position: Literal["aboveground", "belowground"]
+    destination: Literal["exported", "litter", "dead_wood", "not_represented"]
+    carbon: float = Field(ge=0)
+    source: str
+    low: float | None = None
+    high: float | None = None
+
+    @model_validator(mode="after")
+    def _destination(self):
+        if (self.destination == "litter") != (self.substance == "foliage") and self.destination in ("litter", "dead_wood"):
+            raise ValueError(f"material {self.id}: foliage goes to litter and wood to dead_wood")
+        return self
+
+
 class ManagementEvent(_Frozen):
+    """A dated event. ``id``, dates and description are enough to split evaluations; the management module also needs ``kind`` and
+    ``trigger`` (only dated events exist now) and uses the reduction of the stand and the removed materials."""
     id: Name
     start: date
     end: date
     description: str
+    kind: Literal["understorey_clearing", "thinning"] | None = None
+    trigger: Literal["date"] | None = None
+    stand_reduction: StandReduction | None = None
+    living_carbon_removed: Amount | None = None
+    materials: list[RemovedMaterial] = Field(default_factory=list)
+
+    @model_serializer(mode="wrap")
+    def _without_unused_fields(self, handler):
+        """Left out when unused, so records with dates only keep their identity."""
+        return {k: v for k, v in handler(self).items() if v is not None and not (k == "materials" and v == [])}
 
     @model_validator(mode="after")
     def _ordered(self):
         if self.end < self.start:
             raise ValueError(f"management event {self.id}: ends before it starts")
+        ids = [m.id for m in self.materials]
+        if len(ids) != len(set(ids)):
+            raise ValueError(f"management event {self.id}: material ids must be unique")
         return self
 
 
 class ManagementRecord(_Frozen):
-    """What was done to a stand and when. Used to split evaluations; simulations do not read it."""
+    """What was done to a stand and when. Used to split evaluations, and by the management module (``management``)."""
 
     id: Identifier
     version: int = Field(ge=1)

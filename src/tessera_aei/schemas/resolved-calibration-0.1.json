@@ -1195,6 +1195,17 @@
     "ResolvedExperiment": {
       "additionalProperties": false,
       "properties": {
+        "applied_management": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PinnedManagement"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "datasets": {
           "additionalProperties": {
             "$ref": "#/$defs/PinnedDataset"

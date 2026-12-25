@@ -106,7 +106,9 @@ table <- data.frame(
   tree_height = fmt(out$Culm_Growth$culm_growth_height),
   gross_primary_production = fmt(out$Preles$GPP),
   root_litter_nitrogen_per_tree = fmt(turnover$root_litter_N),
-  mycorrhiza_litter_nitrogen_per_tree = fmt(turnover$mycorrhiza_litter_N))
+  mycorrhiza_litter_nitrogen_per_tree = fmt(turnover$mycorrhiza_litter_N),
+  fine_root_carbon_per_tree = fmt(out$Culm_Growth$culm_growth_roots),
+  mycorrhiza_carbon_per_tree = fmt(out$Culm_Growth$culm_growth_mycorrhiza))
 data.table::fwrite(table, file.path(folder, "outputs.csv"), quote = FALSE)
 
 # Carbon pools and fluxes for the donor budget (adapters/cassia_budget.py), kg C tree-1 (d-1).

@@ -53,7 +53,8 @@ configurations:
                cone_litter_carbon_per_tree, root_litter_carbon_per_tree,
                mycorrhiza_litter_carbon_per_tree, symbiont_carbon_per_tree,
                root_litter_nitrogen_per_tree, mycorrhiza_litter_nitrogen_per_tree,
-               needle_carbon_per_tree, stem_diameter, tree_height, gross_primary_production]
+               needle_carbon_per_tree, stem_diameter, tree_height, gross_primary_production,
+               fine_root_carbon_per_tree, mycorrhiza_carbon_per_tree]
     known_issues:
       - >-
         stand density: no_trees (trees ha-1, divides stand GPP per tree) is not a fixed setting: the

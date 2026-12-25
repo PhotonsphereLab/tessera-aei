@@ -28,6 +28,7 @@ inputs and outputs needed for reproducibility.
 | Model registry and quantity dictionary (ORCHIMIC, CASSIA) | |
 | One-way coupling: CASSIA litter (needles, cones, fine roots, mycorrhiza, carbon to symbionts) into ORCHIMIC through a transfer mapping with a switch per category, single- and two-layer, with continuation and a carbon and nitrogen budget from tree to soil (§17) | Two-way coupling (after the CASSIA author's next version) |
 | Evaluate CASSIA's own outputs (GPP, needle litter, tree size, foliage, ring widths) against stand observations, before and after dated management (§14.1) | |
+| Management of the stand: dated thinning and understorey clearing, their residue, a dead-wood pool and a carbon ledger (§18) | More kinds of events; response of the trees and of soil climate |
 | Data catalogue (datasets, site record, input mappings); prepared inputs identical to the manuscript runs | |
 | Complete parameter sets with the origin of every value; identical to ORCHIMIC's manuscript arguments | |
 | ORCHIMIC spin-up through the framework, with checkpoints; states identical to the manuscript (§11) | |
@@ -299,7 +300,7 @@ The folder `catalogue/` with the research data descriptions (not published yet):
 | `sites/` | site | location, time zone, compartments (kind, depths) with properties; every value with unit, source and derivation |
 | `mappings/` | mapping version | algorithm and its parameters, each with source |
 | `priors/` | prior set version | per parameter: mean, sd, lower and upper bound (truncated normal), unit, the model's own name, source (§15) |
-| `management/` | management record version | site, dated events (start, end, description), source; splits evaluations into before / after, simulations do not read it (§14.1) |
+| `management/` | management record version | site, dated events (start, end, description), source; splits evaluations into before / after (§14.1). With the kind of each event, the share of the stand removed and where the material went, it is also the input of the management module (§18) |
 
 `validate --catalogue` checks: the site exists and agrees with the experiment (location, time
 zone, compartment depths); every dataset exists, has the same kind and time zone, covers the
@@ -799,3 +800,58 @@ of the residual.
 **Comparing with the control and checking CASSIA:** the comparison and checking scripts for these runs are part
 of the project verification, outside this repository.
 
+## 18. Management of the stand
+
+The role `management_disturbance` simulates dated events in a coupled run (§17). Module `management`; dead wood in `dead_wood`.
+
+```yaml
+management_disturbance: {mode: prescribed, mapping: {id: smear2-management, version: 1}}
+```
+
+It works between the models, after the litter transfer:
+
+1. From the first day of an event, the litter of the removed trees stops. The share grows evenly over the days of the event.
+2. The foliage, fine roots and mycorrhiza of the removed trees become litter, spread evenly over the event.
+3. Their wood goes into dead-wood pools that belong to the soil role. It never enters the soil model.
+4. Days before the first event stay identical to the run without management, bit for bit.
+
+### 18.1 What it needs
+
+- a management record (§9) whose events have `kind` (`thinning`, `understorey_clearing`), `trigger: date`, and, if used,
+  `stand_reduction` (share removed), `living_carbon_removed` and `materials`. Each material has a source pool, an amount in g C m⁻²
+  and a destination: `litter` (foliage), `dead_wood`, `exported` or `not_represented` (wood);
+- a litter transfer from a vegetation model with its parts (`from_source`, §17);
+- the soil model's surface delay with `calculation: forward_only` (§7), and events after its history years.
+
+`validate` refuses anything else. Calibration of an experiment with management is not available.
+
+### 18.2 Settings of the mapping (algorithm `management`; all required)
+
+| Parameter | Meaning |
+|---|---|
+| `record` | id and version of the management record |
+| `reduce_stand` | per litter part, `true` = multiplied by (1 − share removed): `needles`, `cones`, `fine_roots`, `mycorrhiza`, `symbiont_carbon`, `other_aboveground`. It also applies on days when the part is prescribed (after the vegetation model's last day) |
+| `fine_residue` | `true` = the removed share of the vegetation model's own needles, fine roots and mycorrhiza (stock on the day before the event) becomes litter, so carbon is conserved between the models. Foliage of trees the model does not have (understorey) comes from the record |
+| `woody_residue` | `release` = dead-wood pools; `not_represented` = only listed in the ledger |
+| `foliage_residue_delay_days` | `null` = the soil model's own surface delay; a number = mean days of an exponential delay for the foliage residue only |
+| `dead_wood_decay` | per material `k`, `low`, `high` in yr⁻¹, first order |
+
+### 18.3 What it writes
+
+| File in the run folder | Content (daily) |
+|---|---|
+| `management/litter.csv` | litter given to the soil model, share of the stand left, reduction and residue per part |
+| `management/dead_wood.csv` | per material: added, stock, release |
+| `management/respiration.csv` | R_h of the soil model, of dead wood (with low and high rate), and their sum |
+
+`transfers/<id>.csv` keeps the litter before the management. The execution record gets `management`: every event with its materials and
+destinations (the ledger), the station's balance, the litter balance with its residual, and the dead wood released and left.
+
+### 18.4 Limits
+
+- The vegetation model's tree is not cut: the remaining trees get no more light or water, and their litter does not recover.
+- Soil temperature and moisture are measured inputs, equal in both runs. The difference between the runs is the effect of litter and
+  wood only, not the whole effect of the thinning.
+- `heterotrophic_respiration` and the evaluations are the soil model's R_h without dead wood. The sum is in `management/respiration.csv`.
+- All carbon lost from dead wood is counted as CO₂; the fragments that enter the soil are not known.
+- Nitrogen in residue and dead wood is not followed; the ledger says "unknown". The soil model gives fine residue its own litter C:N.

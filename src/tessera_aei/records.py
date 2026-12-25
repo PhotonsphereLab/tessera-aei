@@ -74,14 +74,16 @@ class ResolvedExperiment(_Frozen):
     site: PinnedSite | None = None
     mappings: dict[str, PinnedMapping] = Field(default_factory=dict)   # by mapping id
     state_owners: dict[str, Name] = Field(default_factory=dict)
-    management: PinnedManagement | None = None
+    management: PinnedManagement | None = None              # record that splits the vegetation evaluation
+    applied_management: PinnedManagement | None = None      # record of the simulated management
 
     @model_serializer(mode="wrap")
     def _without_unused_fields(self, handler):
         """Left out when unused, so records written before this field keep their identity."""
         out = handler(self)
-        if out.get("management", ...) is None:
-            del out["management"]
+        for name in ("management", "applied_management"):
+            if out.get(name, ...) is None:
+                del out[name]
         return out
 
     @model_validator(mode="after")
@@ -116,6 +118,9 @@ class ResolvedExperiment(_Frozen):
         if (wanted is None) != (self.management is None) or \
                 (wanted is not None and (wanted.id, wanted.version) != (self.management.id, self.management.version)):
             errors.append("pinned management record differs from the specification")
+        role = spec.roles.management_disturbance
+        if (role.mapping is None) != (self.applied_management is None):
+            errors.append("pinned management of the simulation differs from the specification")
         pinned_versions = {k: m.version for k, m in self.mappings.items()}
         # transfer mappings may build on further mappings (their base), pinned as well
         if self.mappings and ({k: pinned_versions.get(k) for k in used} != used or
@@ -195,6 +200,8 @@ class ExecutionRecord(_Frozen):
     # model identity, output digests, console messages) and transfers {id: accounting summary}
     sources: dict[Name, dict[str, Any]] = Field(default_factory=dict)
     transfers: dict[Name, dict[str, Any]] = Field(default_factory=dict)
+    # simulated management: events, ledger of removed carbon, dead wood (None without management)
+    management: dict[str, Any] | None = None
     error: str | None = None
 
     @model_validator(mode="after")

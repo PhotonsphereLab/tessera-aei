@@ -21,10 +21,11 @@ from datetime import date as Date
 from datetime import datetime, timezone
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
-from tessera_aei import (__version__, adapters, continuation, evaluation, identity, inputs, outputs, provenance,
-                         records, transfers)
+from tessera_aei import (__version__, adapters, continuation, evaluation, identity, inputs, management, outputs,
+                         provenance, records, transfers)
 from tessera_aei.catalogue import Catalogue
 from tessera_aei.registry import Registry, default_registry
 from tessera_aei.resolve import ResolutionError, resolve
@@ -79,6 +80,7 @@ def run_experiment(spec: ExperimentSpecification, catalogue: Catalogue, model_di
     source_records: dict[str, dict] = {}
     transfer_records: dict[str, dict] = {}
     source_outputs: dict = {}
+    managed: management.Managed | None = None
 
     def keep(path: Path) -> None:
         files[path.relative_to(run_dir).as_posix()] = identity.DIGEST_PREFIX + provenance.sha256_raw(path)
@@ -135,6 +137,12 @@ def run_experiment(spec: ExperimentSpecification, catalogue: Catalogue, model_di
                             adapter.litter_arrival(spec, name, registry))
                         keep(transfers.write_daily(run_dir / "transfers" / f"{t.id}.csv", details[t.id],
                                                    transferred[t.quantity], dates))
+                    plan = management.mapping_of(spec, catalogue)
+                    if plan is not None:
+                        t = next(t for t in spec.transfers if t.quantity == "litter_carbon_input")
+                        managed = management.apply(plan, catalogue, dates, transferred[t.quantity], details[t.id],
+                                                   source_outputs[t.source])
+                        transferred[t.quantity] = managed.litter
                 trajectory = adapter.run_historical(
                     spec, catalogue, model_dir, states, name, registry, keep_states=True,
                     start=start, input_digest=saved_meta["input_digest"] if saved_meta else None,
@@ -145,6 +153,10 @@ def run_experiment(spec: ExperimentSpecification, catalogue: Catalogue, model_di
                         transfer_records[t.id]["soil_receipt"] = transfers.soil_receipt(
                             transferred[t.quantity], trajectory.fluxes[t.quantity], dates.isin(days),
                             trajectory.surface_litter)
+                if managed is not None:
+                    rh = adapter.extract(spec, catalogue, trajectory, "heterotrophic_respiration")
+                    for path in management.write(run_dir / "management", trajectory.dates, managed, np.sum(list(rh.values()), axis=0)):
+                        keep(path)
                 simulation_outcome = records.SimulationOutcome(
                     days=len(trajectory.dates), seconds=trajectory.seconds,
                     warnings=[records.WarningSummary(**vars(w)) for w in trajectory.warnings],
@@ -174,6 +186,7 @@ def run_experiment(spec: ExperimentSpecification, catalogue: Catalogue, model_di
         initialisation=initialisation, simulation=simulation_outcome,
         warnings=list(resolved.warnings), outputs=files, error=error, saved_states=saved_files,
         sources=source_records, transfers=transfer_records,
+        management=None if managed is None else managed.record,
         continued_from=None if saved_meta is None else {
             "run_id": saved_meta["run_id"], "date": saved_meta["date"],
             "checkpoint": Path(continue_from).with_suffix(".npz").name, "state_sha256": saved_meta["state_sha256"]})

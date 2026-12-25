@@ -40,7 +40,8 @@ OUTPUT_COLUMNS = ("needle_litter_carbon_per_tree", "needle_litter_nitrogen_per_t
                   "cone_litter_carbon_per_tree", "root_litter_carbon_per_tree",
                   "mycorrhiza_litter_carbon_per_tree", "symbiont_carbon_per_tree", "leaf_mass",
                   "needle_growth", "needle_carbon_per_tree", "stem_diameter", "tree_height", "gross_primary_production",
-                  "root_litter_nitrogen_per_tree", "mycorrhiza_litter_nitrogen_per_tree")
+                  "root_litter_nitrogen_per_tree", "mycorrhiza_litter_nitrogen_per_tree",
+                  "fine_root_carbon_per_tree", "mycorrhiza_carbon_per_tree")
 
 
 def source_identity(model_dir: Path | str) -> dict:

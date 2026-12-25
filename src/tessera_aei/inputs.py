@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import pandas as pd
 
+from tessera_aei import compatibility, management
 from tessera_aei.catalogue import Catalogue
 from tessera_aei.mappings import ALGORITHMS, OBSERVATION_ALGORITHMS, TRANSFER_ALGORITHMS, VEGETATION_BENCHMARKS
 from tessera_aei.registry import Registry, default_registry
@@ -101,7 +102,7 @@ def problems(spec: ExperimentSpecification, catalogue: Catalogue,
                            f"(max_days, min_per_year), mapping {mapping.id} has none")
 
     for role, a in _prescribed(spec):
-        if a.mapping is None:
+        if a.mapping is None or role == management.ROLE:
             continue
         mapping = catalogue.mappings.get((a.mapping.id, a.mapping.version))
         if mapping is None:
@@ -112,6 +113,9 @@ def problems(spec: ExperimentSpecification, catalogue: Catalogue,
         missing = sorted(set(mapping.datasets) - set(a.data or ()))
         if missing:
             out.append(f"role {role}: mapping {mapping.id} needs dataset(s) {missing}")
+
+    if spec.roles.management_disturbance.mode is not Mode.inactive:
+        out += management.problems(spec, catalogue, compatibility.full_recipes(spec, registry))
 
     for t in spec.transfers:
         mapping = catalogue.mappings.get((t.mapping.id, t.mapping.version))
@@ -184,7 +188,9 @@ def prepare(spec: ExperimentSpecification, catalogue: Catalogue, transferred: di
     site = catalogue.sites[spec.domain.site]
     out: dict = {"dates": dates}
     done = set()
-    for _, a in _prescribed(spec):
+    for role, a in _prescribed(spec):
+        if role == management.ROLE:             # changes the transferred litter (management.apply)
+            continue
         if a.mapping is None or (a.mapping.id, a.mapping.version) in done:
             continue
         done.add((a.mapping.id, a.mapping.version))

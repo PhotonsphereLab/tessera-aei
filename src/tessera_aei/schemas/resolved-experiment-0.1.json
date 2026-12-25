@@ -1157,6 +1157,17 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
+    "applied_management": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PinnedManagement"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
     "datasets": {
       "additionalProperties": {
         "$ref": "#/$defs/PinnedDataset"

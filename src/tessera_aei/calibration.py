@@ -50,7 +50,7 @@ from tessera_aei.parameterisation import Parameterisation, Uncertainty
 from tessera_aei.priors import PriorSet
 from tessera_aei.registry import Registry, default_registry
 from tessera_aei.resolve import ResolutionError, resolve
-from tessera_aei.specification import (CompartmentKind, Convergence, ExperimentSpecification, FixedDuration,
+from tessera_aei.specification import (Mode, CompartmentKind, Convergence, ExperimentSpecification, FixedDuration,
                                        Identifier, Identity, Name, ParameterisationRef, parse_yaml)
 
 SCHEMA_VERSION = "0.1"
@@ -248,6 +248,8 @@ def experiment_parameterisation(cal: CalibrationSpecification, catalogue: Catalo
 def problems(cal: CalibrationSpecification, catalogue: Catalogue) -> list[str]:
     """Checks against the catalogue (the experiment itself is checked by ``resolve``)."""
     out = []
+    if cal.experiment.roles.management_disturbance.mode is not Mode.inactive:
+        out.append("calibration of an experiment with management is not available")
     ref = cal.experiment.parameterisations.get(cal.implementation)
     if ref is None or (ref.id, ref.version) not in catalogue.parameterisations:
         return [f"parameterisation of '{cal.implementation}' not in the catalogue"]

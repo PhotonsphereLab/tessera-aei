@@ -236,6 +236,19 @@
       "title": "Initialisation",
       "type": "object"
     },
+    "management": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Management"
+    },
     "outputs": {
       "additionalProperties": {
         "pattern": "^sha256:[0-9a-f]{64}$",
