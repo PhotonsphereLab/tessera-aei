@@ -5,6 +5,9 @@ All notable changes to TESSERA-AEI. Dates are YYYY-MM-DD.
 ## [Unreleased]
 
 ### Added
+- 2026-12-27 — Soil moisture from a complete daily dataset (mapping algorithm `soil_moisture`; it fills nothing and stops at a missing
+  value). Soil moisture version 2 for SMEAR II (documentation §9) is now used by the standard and all coupled experiments; the
+  manuscript experiments keep the earlier series. Results with version 2 are identical until 2017 and differ by up to 5 % per year after.
 - 2026-12-25 — Management: the fine-root residue can have its own exponential delay (`fine_root_residue_delay_days`, optional), as the
   foliage residue. Mappings without it give the same results as before.
 - 2026-12-25 — Management of the stand (role `management_disturbance`; modules `management`, `dead_wood`; documentation §18): dated thinning
@@ -48,6 +51,10 @@ All notable changes to TESSERA-AEI. Dates are YYYY-MM-DD.
   accounting (`accounting_by_category`); input checks for `source_quantities`.
 
 ### Changed
+- 2026-12-27 — Each prescribed role gives only its own quantity (`thermal_state`: soil temperature; `hydrology`: soil moisture), so the
+  two can use different mappings. Experiments with one mapping for both give the same results.
+- 2026-12-27 — The identity of ORCHIMIC's initialised state contains only the forcing file its spin-up reads, so another daily forcing
+  reuses the same state.
 - 2026-12-21 — CASSIA registry known issues describe the data-derived start tree (D-101: whole-stand basal-area
   mean diameter at 1,117 trees ha⁻¹, measured pine height/diameter ratio) and its results; the documentation's
   example parameterisation is `cassia-hyde-notebook` v4 (h0 14.8 m, D0 0.159 m).

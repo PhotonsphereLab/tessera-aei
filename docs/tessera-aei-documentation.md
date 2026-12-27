@@ -312,10 +312,39 @@ Mappings (algorithms in the framework, parameters in the catalogue):
 | Mapping | Provides | What it does |
 |---|---|---|
 | `smear2-soil-forcing` v1 | `soil_temperature`, `soil_volumetric_water_content` | gap filling in four stages (interpolation up to 14 days from each side; humus from the mineral probe + median offset; day-of-year climatology; mean), °C → K, soil-mass-weighted mean for `humus_and_mineral` |
+| `smear2-soil-moisture` v1 | `soil_volumetric_water_content` | reads a complete daily dataset (soil moisture version 2, below); stops at a missing value; same weighted mean for `humus_and_mineral` |
 | `hyytiala-litter-input` v1 | `litter_carbon_input` | annual budgets from the site record spread by month: aboveground by litter-trap shape (leaf + fine), belowground by fixed monthly fractions + 170 g C m-2 yr-1 restore (76/24), mycorrhizal by Gaussian weights (peak July–August) |
 | `site-nitrogen-deposition` v1 | `nitrogen_deposition` | constant site value (kg N ha-1 yr-1) on the top compartment |
 
 The aboveground surface delay is not part of the input: ORCHIMIC applies it (recipe).
+
+**Each role gives only its own quantity.** `thermal_state` gives soil temperature and `hydrology` gives soil moisture, also when
+one mapping can make both. So the two roles can use different mappings:
+
+```yaml
+thermal_state: {mode: prescribed, data: [smear2-soil-daily], mapping: {id: smear2-soil-forcing, version: 1}}
+hydrology:     {mode: prescribed, data: [smear2-soil-moisture-v2], mapping: {id: smear2-soil-moisture, version: 1}}
+```
+
+**Soil moisture version 2** (dataset `smear2-soil-moisture-v2`, the standard since 2026-12-27) equals the earlier series until
+2017-12-31. After that:
+
+| Days | Organic layer (`wsoil_humus`) | Mineral A (`wsoil_A`) |
+|---|---|---|
+| Measured, old probes (to 2021-05-28) | as measured | as measured |
+| Missing, to 2022-10-10 | −0.1200 + 0.2285 h − 0.0956 b1 + 1.5263 b2 | −0.1268 + 0.1170 h + 0.3727 b1 + 1.1520 b2 |
+| From 2022-10-11 (new probes, reading x) | 0.0308 + 1.0116 A (no probe; A = scaled mineral value) | 0.0109 + 1.4685 x |
+
+h, b1 and b2 are the SMEAR II probes near pit 50 in the organic layer, at 10 cm and at 25 cm (`wsoil_humus_p50`, `wsoil_B1_p50`,
+`wsoil_B2_p50`). The regressions are fitted on 2018-01-01 to 2021-05-28 (r 0.96, residual standard deviation 0.027 m³ m⁻³). The new
+probes read lower in wet soil; they are scaled by matching mean and standard deviation, with the ICOS probes at 10 cm (FLUXNET
+product) as the bridge between old and new. Against pit 50, not used in that scaling, the error falls from 0.135 to 0.031 m³ m⁻³
+(174 days). Six days are interpolated. Limits: pit 50 is one location; the scaling is checked independently in one wet season only;
+ORCHIMIC's spin-up and parameters still come from the earlier series.
+
+**Standard and manuscript runs.** `*-layer-standard.yaml` and all coupled experiments use version 2. `*-layer-historical.yaml` keep the
+earlier series, to reproduce the manuscript; run both when comparing with it. The initialised state is the same for both: only the
+forcing file that ORCHIMIC's spin-up reads counts in its identity.
 
 ## 10. Parameter sets
 
@@ -675,8 +704,9 @@ python -m tessera_aei run experiments/orchimic-cassia-hyytiala/single-layer-need
 
 - `roles.vegetation_dynamics: {mode: resolved, implementation: cassia}`;
 - `implementations.cassia` with `version.ref` = the pinned commit, `configuration: standard`,
-  `drivers: [cassia-hyde-weather-smear]` (CASSIA's weather with measured SMEAR II PAR and soil drivers,
-  gaps filled; D-082, since 2026-11-29; before: `cassia-hyde-weather-smear-par`, whose missing soil drivers
+  `drivers: [cassia-hyde-weather-smear-v2]` (CASSIA's weather with measured SMEAR II PAR and soil drivers,
+  gaps filled; soil moisture version 2 since 2026-12-27, same method as in §9; first complete version: `cassia-hyde-weather-smear`,
+  2026-11-29; before: `cassia-hyde-weather-smear-par`, whose missing soil drivers
   switch CASSIA's root growth off in most years);
   `parameterisations.cassia: {id: cassia-hyde-notebook, version: 4}` (initial tree h0 14.8 m, D0 0.159 m:
   the basal-area mean diameter of the whole stand at 1,117 trees ha⁻¹ and the measured pine height/diameter

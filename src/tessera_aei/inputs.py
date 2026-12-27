@@ -179,6 +179,9 @@ def problems(spec: ExperimentSpecification, catalogue: Catalogue,
     return out
 
 
+QUANTITY_ROLE = {"soil_temperature": "thermal_state", "soil_volumetric_water_content": "hydrology"}
+
+
 def prepare(spec: ExperimentSpecification, catalogue: Catalogue, transferred: dict | None = None) -> dict:
     """Daily prescribed inputs: ``{"dates": DatetimeIndex, quantity: {compartment_kind: ...}}``.
     ``transferred``: inputs made by transfer mappings (``transfer_inputs``); they replace the
@@ -187,15 +190,18 @@ def prepare(spec: ExperimentSpecification, catalogue: Catalogue, transferred: di
     kinds = [c.kind for c in sorted(spec.domain.compartments, key=lambda c: c.top_cm)]
     site = catalogue.sites[spec.domain.site]
     out: dict = {"dates": dates}
-    done = set()
+    done: dict = {}
     for role, a in _prescribed(spec):
         if role == management.ROLE:             # changes the transferred litter (management.apply)
             continue
-        if a.mapping is None or (a.mapping.id, a.mapping.version) in done:
+        if a.mapping is None:
             continue
-        done.add((a.mapping.id, a.mapping.version))
-        mapping = catalogue.mapping(a.mapping.id, a.mapping.version)
-        out.update(ALGORITHMS[mapping.algorithm](mapping, catalogue, site, dates, kinds))
+        key = (a.mapping.id, a.mapping.version)
+        if key not in done:
+            mapping = catalogue.mapping(*key)
+            done[key] = ALGORITHMS[mapping.algorithm](mapping, catalogue, site, dates, kinds)
+        # one mapping may make quantities of two roles (soil temperature and moisture); each role gives only its own
+        out.update({q: v for q, v in done[key].items() if QUANTITY_ROLE.get(q, role) == role})
     if transferred:
         out.update(transferred)
     return out

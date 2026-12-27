@@ -65,11 +65,12 @@ class Dataset(_Frozen):
             return [f"dataset {self.id}: file content differs from the catalogue fingerprint"]
         return []
 
-    def read(self, catalogue_dir: Path):
-        """The dataset as a pandas DataFrame with the time column parsed."""
+    def read(self, catalogue_dir: Path, exact: bool = False):
+        """The dataset as a pandas DataFrame with the time column parsed. ``exact``: numbers to the last digit written
+        (pandas' default reader may differ in the last one; kept for the datasets of the validated runs)."""
         import pandas as pd
 
-        frame = pd.read_csv(self.path(catalogue_dir))
+        frame = pd.read_csv(self.path(catalogue_dir), float_precision="round_trip" if exact else None)
         frame[self.time_column] = pd.to_datetime(frame[self.time_column], errors="coerce")
         return frame
 

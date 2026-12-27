@@ -80,18 +80,34 @@ def soil_forcing(definition: MappingDefinition, catalogue: Catalogue, site: Site
     for quantity in out:
         humus, mineral = series(quantity, "humus"), series(quantity, "mineral")
         for kind in kinds:
-            if kind == "humus":
-                values = humus
-            elif kind == "mineral":
-                values = mineral
-            elif kind == "humus_and_mineral":
-                hm = site.compartment("humus").properties["soil_mass"].value
-                mm = site.compartment("mineral").properties["soil_mass"].value
-                values = (hm * humus + mm * mineral) / (hm + mm)
-            else:
-                raise ValueError(f"no soil forcing for compartment kind '{kind}'")
-            out[quantity][kind] = values[keep]
+            out[quantity][kind] = _of_compartment(humus, mineral, kind, site)[keep]
     return out
+
+
+def _of_compartment(humus: np.ndarray, mineral: np.ndarray, kind: str, site: Site) -> np.ndarray:
+    """The humus or mineral series, or their soil-mass-weighted mean for a combined compartment."""
+    if kind == "humus":
+        return humus
+    if kind == "mineral":
+        return mineral
+    if kind == "humus_and_mineral":
+        hm = site.compartment("humus").properties["soil_mass"].value
+        mm = site.compartment("mineral").properties["soil_mass"].value
+        return (hm * humus + mm * mineral) / (hm + mm)
+    raise ValueError(f"no soil forcing for compartment kind '{kind}'")
+
+
+def soil_moisture(definition: MappingDefinition, catalogue: Catalogue, site: Site,
+                  dates: pd.DatetimeIndex, kinds: list[str]) -> dict:
+    """Volumetric water content per compartment kind from a complete daily dataset (nothing is filled here)."""
+    dataset = catalogue.datasets[definition.datasets[0]]
+    frame = _select_period(dataset.read(catalogue.directory, exact=True), dataset.time_column, dates)
+    columns = definition.value("columns")
+    frame = frame.set_index(dataset.time_column)[[columns["humus"], columns["mineral"]]].astype(float).reindex(dates)
+    if frame.isna().to_numpy().any():
+        raise ValueError(f"dataset {dataset.id}: missing values in the simulated period; this mapping needs a complete series")
+    humus, mineral = frame[columns["humus"]].to_numpy(), frame[columns["mineral"]].to_numpy()
+    return {"soil_volumetric_water_content": {k: _of_compartment(humus, mineral, k, site) for k in kinds}}
 
 
 def _aboveground_shape(definition: MappingDefinition, catalogue: Catalogue):
@@ -471,6 +487,7 @@ def nitrogen_deposition(definition: MappingDefinition, catalogue: Catalogue, sit
 
 ALGORITHMS: dict[str, Callable] = {
     "soil_forcing": soil_forcing,
+    "soil_moisture": soil_moisture,
     "litter_input": litter_input,
     "nitrogen_deposition": nitrogen_deposition,
 }

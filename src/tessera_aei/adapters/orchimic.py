@@ -174,6 +174,9 @@ class _Layer(initialisation.YearlyModel):
         return self.spinup._tc_total(state)
 
 
+SPINUP_FORCING_FILE = Path("data") / "forcing" / "smear_daily_forcing.csv"      # spinup.SMEAR_DAILY
+
+
 def initialisation_identity(spec: ExperimentSpecification, catalogue: Catalogue, model_dir: Path | str,
                             name: str = "orchimic", registry: Registry | None = None) -> dict:
     """Everything that determines ORCHIMIC's initialised state (the checkpoint identity)."""
@@ -189,7 +192,7 @@ def initialisation_identity(spec: ExperimentSpecification, catalogue: Catalogue,
         "parameterisation": parameterisation.digest(),
         "site": ident.digest(catalogue.sites[spec.domain.site]),
         "compartments": [c.kind for c in sorted(spec.domain.compartments, key=lambda c: c.top_cm)],
-        "spinup_forcing": sorted(catalogue.datasets[d].sha256 for d in _forcing_ids(spec, catalogue)),
+        "spinup_forcing": _spinup_fingerprints(spec, catalogue, model_dir),
         "recipe": compatibility.full_recipes(spec, adapter.registry)[name],
         "native_settings": adapter.native_environment(spec, name, parameterisation),
         "initialisation": spec.initialisation[name].model_dump(mode="json"),
@@ -337,6 +340,15 @@ def _run(spec, catalogue, model_dir, name, registry, stop_after=None, given=None
 
 def _forcing_ids(spec: ExperimentSpecification, catalogue: Catalogue) -> set[str]:
     return {d for _, a in spec.roles.items() if a.data for d in a.data if catalogue.datasets[d].kind == "forcing"}
+
+
+def _spinup_fingerprints(spec: ExperimentSpecification, catalogue: Catalogue, model_dir: Path | str) -> list[str]:
+    """Fingerprint of the forcing dataset the spin-up reads (ORCHIMIC's own file). Forcing used only by the daily run, e.g. another
+    soil moisture, does not change the initialised state. No match: all of them; ``_check_forcing_source`` then stops the run."""
+    all_ = sorted(catalogue.datasets[d].sha256 for d in _forcing_ids(spec, catalogue))
+    file = Path(model_dir) / SPINUP_FORCING_FILE
+    own = provenance.sha256_lf(file) if file.is_file() else None
+    return [own] if own in all_ else all_
 
 
 def _check_forcing_source(spinup, catalogue: Catalogue, spec: ExperimentSpecification) -> None:
