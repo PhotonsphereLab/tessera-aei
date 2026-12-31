@@ -5,6 +5,10 @@ All notable changes to TESSERA-AEI. Dates are YYYY-MM-DD.
 ## [Unreleased]
 
 ### Added
+- 2026-12-31 — Dead wood can follow temperature (management mapping parameter `dead_wood_temperature`, optional): response of Chen et al. (2000)
+  or a constant Q10, one temperature series per material, rate 1 on average over a reference period. Mappings without it give identical
+  files. Documentation §18.5 lists every rate with its range and reference. The managed SMEAR II experiments use it (mapping version 3),
+  with stumps and coarse roots apart; the soil model's results are unchanged.
 - 2026-12-27 — Soil moisture from a complete daily dataset (mapping algorithm `soil_moisture`; it fills nothing and stops at a missing
   value). Soil moisture version 2 for SMEAR II (documentation §9) is now used by the standard and all coupled experiments; the
   manuscript experiments keep the earlier series. Results with version 2 are identical until 2017 and differ by up to 5 % per year after.

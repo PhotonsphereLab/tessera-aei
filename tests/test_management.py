@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from test_compatibility import orchimic_spec, spec_of
 
 from tessera_aei import dead_wood, identity, management
-from tessera_aei.catalogue import Catalogue, ManagementRecord, MappingDefinition
+from tessera_aei.catalogue import Catalogue, Dataset, ManagementRecord, MappingDefinition
 
 DAYS = pd.date_range("2018-01-01", "2021-12-31")
 SPLIT = {"humus": 0.75, "mineral": 0.25}
@@ -152,6 +152,66 @@ def test_first_order_pool():
     assert stock[-1] == pytest.approx(100 * np.exp(-0.058 * 3653 / 365.25)) and stock[-1] + lost.sum() == pytest.approx(100)
 
 
+def test_rate_factor_forms():
+    t = np.array([0.0, 5, 10, 15, 20])
+    f = dead_wood.rate_factor(t, t, "q10", 2.0)
+    np.testing.assert_allclose(f[2:] / f[:-2], 2.0)
+    assert f.mean() == pytest.approx(1)
+    c = dead_wood.rate_factor(t, t, "chen2000")                    # Q10 of the function between two temperatures = its value at the middle
+    np.testing.assert_allclose(c[2:] / c[:-2], 4.31 * np.exp(-0.036 * t[1:-1]) * np.array([1, 1, 1]), rtol=0.02)
+    assert (np.diff(c) > 0).all()
+
+
+def test_pool_with_a_factor():
+    added, ones = np.r_[100.0, np.zeros(999)], np.ones(1000)
+    np.testing.assert_allclose(dead_wood.first_order(added, 1e-3, ones), dead_wood.first_order(added, 1e-3), rtol=1e-12)
+    f = np.tile([0.0, 2.0], 500)
+    stock, lost = dead_wood.first_order(added, 1e-3, f)
+    assert (lost[::2] == 0).all() and stock[-1] == pytest.approx(100 * np.exp(-1.0)) and stock[-1] + lost.sum() == pytest.approx(100)
+
+
+COLUMNS = {"stems": "air", "stumps": "soil"}
+
+
+def warm(tmp_path, columns=COLUMNS, response="q10", missing=None, start="2016-01-01", **more):
+    """Mapping and catalogue with a temperature dataset: soil always 5 degC, air 5 degC and 15 degC from 2021."""
+    days = pd.date_range(start, "2026-04-30")
+    d = pd.DataFrame({"date": days.strftime("%Y-%m-%d"), "air": np.where(days.year >= 2021, 15.0, 5.0), "soil": 5.0})
+    if missing:
+        d.loc[d.date == missing, "air"] = np.nan
+    d.to_csv(tmp_path / "t.csv", index=False)
+    data = Dataset(id="temperature", title="t", kind="forcing", file="t.csv", sha256="0" * 64, time_column="date", frequency="daily",
+                   timezone="UTC+02:00", start=start, end="2026-04-30", source="t",
+                   columns=[{"name": n, "unit": "degC", "description": "t"} for n in ("air", "soil")])
+    setting = {"response": response, "reference_period": ["2016-01-01", "2018-12-31"], "columns": columns} | ({"q10": 3.0} if response == "q10" else {}) | more
+    m = mapping(dead_wood_temperature=setting).model_copy(update={"datasets": ["temperature"]})
+    c = catalogue(m)
+    c.datasets["temperature"] = data
+    return m, c.model_copy(update={"directory": tmp_path})
+
+
+def test_dead_wood_follows_its_temperature(tmp_path):
+    _, litter, details, source = stand()
+    m, c = warm(tmp_path)
+    a, plain = management.apply(m, c, DAYS, litter, details, source), run()[2]
+    stumps, stems = a.wood["stumps"], a.wood["stems"]
+    np.testing.assert_allclose(stumps["release"], plain.wood["stumps"]["release"], rtol=1e-9)           # temperature of the reference period
+    np.testing.assert_allclose(stems["rate_factor"], np.where(DAYS.year >= 2021, 3.0, 1.0))
+    assert stems["release"].sum() > plain.wood["stems"]["release"].sum()
+    assert all(np.array_equal(a.litter[k][x], v) for k, p in plain.litter.items() for x, v in p.items())   # only the wood changes
+    for w in a.wood.values():
+        assert w["stock"][-1] + w["release"].sum() == pytest.approx(w["added"].sum())
+    assert a.record["dead_wood_temperature"]["mean_rate_factor_by_year"]["2021"] == pytest.approx({"stems": 3, "stumps": 1})
+    assert "dead_wood_temperature" not in plain.record and "rate_factor" not in plain.wood["stems"]
+
+
+def test_missing_temperature_stops_the_run(tmp_path):
+    _, litter, details, source = stand()
+    m, c = warm(tmp_path, missing="2020-06-01")
+    with pytest.raises(ValueError, match="missing values in air"):
+        management.apply(m, c, DAYS, litter, details, source)
+
+
 def test_records_with_dates_only_keep_their_identity():
     old = {"id": "stand", "version": 1, "site": "s", "source": "x", "events": [
         {"id": "a", "start": "2019-05-01", "end": "2019-06-15", "description": "x"}]}
@@ -172,7 +232,7 @@ TRANSFER = MappingDefinition(id="litter", version=1, algorithm="litter_input_veg
                              parameters={"from_source": {"value": dict.fromkeys(LABELS, True) | {"symbiont_carbon": False}, "source": "t"}})
 
 
-def check(m=None, r=None, recipes=FORWARD, transfer=TRANSFER):
+def check(m=None, r=None, recipes=FORWARD, transfer=TRANSFER, datasets=None, data=None):
     d = orchimic_spec()
     d["roles"]["management_disturbance"] = {"mode": "prescribed", "mapping": {"id": "m", "version": 1}}
     spec = spec_of(d)
@@ -181,7 +241,11 @@ def check(m=None, r=None, recipes=FORWARD, transfer=TRANSFER):
     period = spec.period.model_copy(update={"start": dt.date(1996, 1, 1), "end": dt.date(2026, 4, 30)})
     link = type("T", (), {"quantity": "litter_carbon_input", "mapping": type("R", (), {"id": "litter", "version": 1})})
     spec = spec.model_copy(update={"period": period, "transfers": [link]})
+    if data:
+        role = spec.roles.management_disturbance.model_copy(update={"data": data})
+        spec = spec.model_copy(update={"roles": spec.roles.model_copy(update={"management_disturbance": role})})
     c = catalogue(m, r)
+    c.datasets.update(datasets or {})
     c.mappings[("litter", 1)] = transfer
     return management.problems(spec, c, recipes)
 
@@ -207,3 +271,27 @@ def test_management_problems(arguments, message):
     import re
     found = check(**arguments)
     assert any(re.search(message, p) for p in found), found
+
+
+@pytest.mark.parametrize("arguments, message", [
+    ({}, None),
+    ({"response": "chen2000"}, None),
+    ({"response": "linear"}, "unknown response 'linear'"),
+    ({"q10": 0.5}, "needs q10"),
+    ({"response": "chen2000", "q10": 2}, "needs q10"),
+    ({"columns": {"stems": "air"}}, "one column for each of"),
+    ({"columns": {"stems": "air", "stumps": "bark"}}, "no temperature column 'bark'"),
+    ({"reference_period": ["2018-01-01", "2016-01-01"]}, "must cover the reference period"),
+    ({"start": "2017-01-01"}, "must cover the reference period"),
+    ({"depth": 3}, "needs response, reference_period and columns"),
+])
+def test_temperature_problems(tmp_path, arguments, message):
+    m, c = warm(tmp_path, **arguments)
+    found = check(m=m, datasets=c.datasets, data=["temperature"])
+    assert found == [] if message is None else any(message in p for p in found), found
+
+
+def test_temperature_dataset_must_be_named_by_the_role(tmp_path):
+    m, c = warm(tmp_path)
+    assert any("needs dataset(s) ['temperature']" in p for p in check(m=m, datasets=c.datasets))
+    assert any("only used with" in p for p in check(m=mapping().model_copy(update={"datasets": ["temperature"]})))

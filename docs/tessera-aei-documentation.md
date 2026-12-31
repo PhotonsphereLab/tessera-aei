@@ -835,7 +835,7 @@ of the project verification, outside this repository.
 The role `management_disturbance` simulates dated events in a coupled run (§17). Module `management`; dead wood in `dead_wood`.
 
 ```yaml
-management_disturbance: {mode: prescribed, mapping: {id: smear2-management, version: 2}}
+management_disturbance: {mode: prescribed, data: [smear2-dead-wood-temperature], mapping: {id: smear2-management, version: 3}}
 ```
 
 It works between the models, after the litter transfer:
@@ -866,17 +866,26 @@ It works between the models, after the litter transfer:
 | `foliage_residue_delay_days` | `null` = the soil model's own surface delay; a number = mean days of an exponential delay for the foliage residue only |
 | `fine_root_residue_delay_days` | optional; mean days of an exponential delay for the fine-root residue. Absent or `null` = no delay |
 | `dead_wood_decay` | per material `k`, `low`, `high` in yr⁻¹, first order |
+| `dead_wood_temperature` | optional; the rates follow a daily temperature. Absent = the same rate every day |
+
+`dead_wood_temperature` holds:
+- `response`: `chen2000` (Q10 = 4.31 exp(−0.036 T), T in °C, integrated to a rate) or `q10` with the number `q10` (constant);
+- `reference_period`: two dates. The factor is 1 on average over them, so `k` belongs to that climate and warmer years decay faster;
+- `columns`: per material, the temperature column (°C) of the mapping's one dataset, which the role also names in `data`.
+
+The dataset must be complete from the first event to the end of the run and over the reference period; nothing is filled.
 
 ### 18.3 What it writes
 
 | File in the run folder | Content (daily) |
 |---|---|
 | `management/litter.csv` | litter given to the soil model, share of the stand left, reduction and residue per part |
-| `management/dead_wood.csv` | per material: added, stock, release |
+| `management/dead_wood.csv` | per material: added, stock, release, and `rate_factor` when the rate follows temperature |
 | `management/respiration.csv` | R_h of the soil model, of dead wood (with low and high rate), and their sum |
 
 `transfers/<id>.csv` keeps the litter before the management. The execution record gets `management`: every event with its materials and
-destinations (the ledger), the station's balance, the litter balance with its residual, and the dead wood released and left.
+destinations (the ledger), the station's balance, the litter balance with its residual, the dead wood released and left, and the
+mean rate factor of each year.
 
 ### 18.4 Limits
 
@@ -885,4 +894,48 @@ destinations (the ledger), the station's balance, the litter balance with its re
   wood only, not the whole effect of the thinning.
 - `heterotrophic_respiration` and the evaluations are the soil model's R_h without dead wood. The sum is in `management/respiration.csv`.
 - All carbon lost from dead wood is counted as CO₂; the fragments that enter the soil are not known.
+- Dead wood does not respond to moisture: no wood moisture is available. In dry summers the release is probably too high.
 - Nitrogen in residue and dead wood is not followed; the ledger says "unknown". The soil model gives fine residue its own litter C:N.
+
+### 18.5 Dead wood and residue: values, ranges and evidence
+
+Values of the management mapping of SMEAR II, version 3. Rates are k in yr⁻¹, first order, at the mean climate of 2006–2018. The rate given to each part is our choice.
+The ranges are the `low` and `high` runs of `respiration.csv`.
+
+| Part | k | Range | Temperature | Evidence |
+|---|---|---|---|---|
+| Stumps, also of the understorey | 0.058 | 0.048–0.10 | organic layer | Scots pine stumps 0.058 ± 0.007 (carbon) [1]. Low: whole pine stumps, southern Finland, above ground [8]. High: pine, first 5 years, calculated from [1], Table 7 |
+| Coarse roots (> 1 cm), also of the understorey | 0.045 | 0.024–0.077 | organic layer | Between spruce roots of 5–10 cm (0.044) and > 10 cm (0.031) in the first 10 years, fitted by us to [9], and about 0.058 for 3 cm, our estimate with the size curve of [7]. Low: spruce > 10 cm over 40 years [9]; Scots pine, spruce, birch and fir together give 0.025 [10]. High: ponderosa pine [11] |
+| Branches | 0.127 | 0.089–0.127 | air | Scots pine branches > 10 mm 0.127 (mass) [2]; 10 mm 0.089, calculated from the 8-year mass loss in [3] |
+| Tops and stem wood | 0.043 | 0.043–0.058 | air | Scots pine branches 30–40 mm, calculated from the 8-year mass loss in [3]; high: stumps [1] |
+| Understorey stems | 0.089 | 0.043–0.127 | air | as branches of 10 mm [3]; range from the two rows above |
+| Needle and fine-root residue: mean delay | 1,418 days (k 0.258) | k 0.15–0.4 | – | Scots pine needles lost 22.7 % in the first year [3]; range quoted in [4] |
+
+Stumps and coarse roots are one amount in the station's data. Stumps are 24 % of it for the thinning and 16 % for the understorey: our calculation, tree by tree, with the equations of [12].
+
+| Choice | Value | Compare with | Evidence | How firm |
+|---|---|---|---|---|
+| Response to temperature | Q10 = 4.31 exp(−0.036 T) | constant Q10 of 2.0 and 3.0 | Dead conifer roots, laboratory: 3.99 at 5–10 °C, 2.4 at 10–15, 2.0 at 15–30; the authors advise against a constant 2 [5]. Residue, laboratory: spruce 2.0 (12–20 °C) and 1.6 (20–28), birch 2.4 and 1.9, calculated from [6] | Two laboratory studies; field months fit a constant Q10 equally well. Extrapolated below 5 °C |
+| Temperature | air above ground, organic layer below | organic layer for all | Monthly field CO₂ of residue [6] follows air better than the organic layer; a study at the station used soil temperature for dead roots, with a constant Q10 of 2.5 [7] | Tested above ground only |
+| Climate of the rates | mean of 2006–2018 | – | Assumption | Not tested: no data |
+
+**Weakest value:** coarse roots. No rate of Scots pine roots of 1–5 cm in boreal forest was found.
+
+**Effect at SMEAR II** (g C m⁻² yr⁻¹; the soil model's own R_h does not change):
+
+| | 2020 | 2021 | 2022 | 2023 | 2024 | 2025 |
+|---|---|---|---|---|---|---|
+| Version 3 | 94 | 88 | 78 | 73 | 73 | 63 |
+| Version 2 | 91 | 89 | 82 | 75 | 69 | 63 |
+
+November–March share of the total R_h, 2020–2023: 24.9 % (single-layer) and 24.3 % (two-layer); version 2: 29.1 and 28.4 %.
+Constant Q10 of 2.0 or 3.0: 92 or 93 g C m⁻² in 2020, winter share 26.3 or 25.1 % (single-layer). All rates at `low` or `high` together: 60 or 126 g C m⁻² in 2020.
+
+**Version 2** (kept, gives the same results as before): the same rate every day; stumps and coarse roots together at 0.058 (0.051–0.065).
+
+References: [1] Palviainen et al. 2010, https://doi.org/10.1016/j.foreco.2009.10.034. [2] Vávřová et al. 2009, https://doi.org/10.1016/j.foreco.2008.09.017.
+[3] Hyvönen et al. 2000, https://doi.org/10.1016/S0378-1127(99)00092-4. [4] Aslan et al. 2024, https://doi.org/10.1016/j.agrformet.2024.110061.
+[5] Chen et al. 2000, https://doi.org/10.1016/S0378-1127(00)00411-4. [6] Laihonen et al. 2024, https://doi.org/10.1007/s10342-024-01688-8.
+[7] Ryhti et al. 2021, https://doi.org/10.1016/j.agrformet.2020.108266. [8] Shorohova et al. 2012, https://doi.org/10.1016/j.foreco.2011.09.006.
+[9] Palviainen and Finér 2015, https://doi.org/10.1016/j.foreco.2015.08.036. [10] Shorohova and Kapitsa 2016, https://doi.org/10.1007/s10342-016-0957-8.
+[11] Chen, H. 1999, PhD thesis, Oregon State University, Table 2-6. [12] Repola 2009, http://www.metla.fi/silvafennica/full/sf43/sf434625.pdf.

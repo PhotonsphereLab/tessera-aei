@@ -44,7 +44,8 @@ def problems(spec: ExperimentSpecification, catalogue: Catalogue,
                 out.append(f"compartment {c.id}: depths {c.top_cm}-{c.bottom_cm} cm differ from the "
                            f"site record ({sc.top_cm}-{sc.bottom_cm} cm)")
 
-    drivers = {d for use in spec.implementations.values() for d in use.drivers}
+    # read by an implementation or by the management: they check the days they need themselves
+    drivers = {d for use in spec.implementations.values() for d in use.drivers} | set(spec.roles.management_disturbance.data or ())
     for d in spec.data:
         entry = catalogue.datasets.get(d.id)
         if entry is None:

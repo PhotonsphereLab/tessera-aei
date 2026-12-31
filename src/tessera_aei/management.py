@@ -8,6 +8,7 @@ tree is not cut. What was removed and where it went is written to a ledger. Days
 
 from __future__ import annotations
 
+import datetime as dt
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -24,6 +25,7 @@ ALGORITHM = "management"
 PARAMETERS = {"record", "reduce_stand", "fine_residue", "woody_residue", "foliage_residue_delay_days", "dead_wood_decay"}
 # own delay of the residue, per litter part; the fine-root one is optional (absent = no delay)
 DELAYS = {"needles": "foliage_residue_delay_days", "fine_roots": "fine_root_residue_delay_days"}
+TEMPERATURE = "dead_wood_temperature"       # optional: the dead-wood rates follow a daily temperature
 # litter parts that can be reduced: the source categories of the litter transfer and the prescribed rest
 PARTS = {**{name: entry for name, (_, _, entry) in CATEGORIES.items()}, "other_aboveground": "aboveground"}
 # pools of the vegetation model that become litter when a tree is removed: (litter part, stock per tree)
@@ -53,6 +55,66 @@ def _delays(mapping: MappingDefinition) -> dict[str, float | None]:
     return {part: mapping.value(name) if name in mapping.parameters else None for part, name in DELAYS.items()}
 
 
+def _wood_parts(record: ManagementRecord) -> list[str]:
+    return sorted({m.id for e in record.events for m in e.materials if m.destination == "dead_wood"})
+
+
+def _reference(value) -> tuple[pd.Timestamp, pd.Timestamp]:
+    start, end = (pd.Timestamp(x) for x in value)
+    return start, end
+
+
+def _temperature_problems(where, spec, catalogue, mapping, record) -> list[str]:
+    """Checks of the parameter ``dead_wood_temperature``: {response, q10 (only for q10), reference_period, columns: {material: column}}."""
+    t = mapping.value(TEMPERATURE)
+    if not isinstance(t, dict) or not {"response", "reference_period", "columns"} <= set(t) <= {"response", "reference_period", "columns", "q10"}:
+        return [f"{where}: {TEMPERATURE} needs response, reference_period and columns (and q10 for the response q10)"]
+    out = []
+    if t["response"] not in dead_wood.RESPONSES:
+        out.append(f"{where}: {TEMPERATURE} has unknown response '{t['response']}' (available: {sorted(dead_wood.RESPONSES)})")
+    q = t.get("q10")
+    if (t["response"] == "q10") != (q is not None) or (q is not None and (isinstance(q, bool) or not isinstance(q, (int, float)) or q < 1)):
+        out.append(f"{where}: {TEMPERATURE} needs q10 (1 or more) with the response q10, and only then")
+    if set(t["columns"]) != set(_wood_parts(record)):
+        out.append(f"{where}: {TEMPERATURE} needs one column for each of {_wood_parts(record)}")
+    if len(mapping.datasets) != 1:
+        return [*out, f"{where}: {TEMPERATURE} needs exactly one dataset in the mapping"]
+    if mapping.datasets != (getattr(spec.roles, ROLE).data or []):
+        out.append(f"role {ROLE}: mapping {mapping.id} needs dataset(s) {mapping.datasets}")
+    d = catalogue.datasets.get(mapping.datasets[0])
+    if d is None:
+        return [*out, f"{where}: dataset '{mapping.datasets[0]}' is not in the catalogue"]
+    units = {c.name: c.unit for c in d.columns}
+    out += [f"{where}: dataset {d.id} has no temperature column '{c}' in degC" for c in sorted(set(t["columns"].values()))
+            if units.get(c) != "degC"]
+    try:
+        start, end = _reference(t["reference_period"])
+    except (TypeError, ValueError):
+        return [*out, f"{where}: {TEMPERATURE} reference_period must be two dates"]
+    needed = [e.start for e in record.events] + [start.date()]
+    if not start < end or d.start > min(needed) or d.end < max(end.date(), spec.period.end):
+        out.append(f"{where}: dataset {d.id} ({d.start}..{d.end}) must cover the reference period and every day from the first event")
+    return out
+
+
+def _rate_factors(mapping: MappingDefinition, catalogue: Catalogue, dates: pd.DatetimeIndex, first: dt.date) -> dict[str, np.ndarray]:
+    """Daily factor of the dead-wood rate per material; 1 before the first event, when there is no wood."""
+    t = mapping.value(TEMPERATURE)
+    dataset = catalogue.datasets[mapping.datasets[0]]
+    frame = dataset.read(catalogue.directory, exact=True).set_index(dataset.time_column)
+    start, end = _reference(t["reference_period"])
+    active = np.asarray(dates >= pd.Timestamp(first))
+    by_column = {}
+    for column in sorted(set(t["columns"].values())):
+        now = frame[column].reindex(dates[active]).to_numpy(float)
+        reference = frame[column].reindex(pd.date_range(start, end)).to_numpy(float)
+        if np.isnan(now).any() or np.isnan(reference).any():
+            raise ValueError(f"dataset {dataset.id}: missing values in {column}; the dead wood needs a complete series")
+        by_column[column] = np.ones(len(dates))
+        by_column[column][active] = dead_wood.rate_factor(now, reference, t["response"], t.get("q10"))
+    return {material: by_column[c] for material, c in t["columns"].items()}
+
+
 def record_of(mapping: MappingDefinition, catalogue: Catalogue) -> ManagementRecord | None:
     ref = mapping.value("record")
     return catalogue.management.get((ref["id"], int(ref["version"])))
@@ -71,8 +133,8 @@ def problems(spec: ExperimentSpecification, catalogue: Catalogue, recipes: dict[
     where = f"mapping {mapping.id}"
     if mapping.algorithm != ALGORITHM:
         return [f"{where}: '{mapping.algorithm}' is not the management algorithm"]
-    if set(mapping.parameters) - {DELAYS["fine_roots"]} != PARAMETERS:
-        return [f"{where}: needs the parameters {sorted(PARAMETERS)} (optional: {DELAYS['fine_roots']})"]
+    if set(mapping.parameters) - {DELAYS["fine_roots"], TEMPERATURE} != PARAMETERS:
+        return [f"{where}: needs the parameters {sorted(PARAMETERS)} (optional: {DELAYS['fine_roots']}, {TEMPERATURE})"]
     record = record_of(mapping, catalogue)
     if record is None:
         return [f"{where}: its management record is not in the catalogue"]
@@ -105,6 +167,11 @@ def problems(spec: ExperimentSpecification, catalogue: Catalogue, recipes: dict[
                 r = rates.get(m.id)
                 if r is None or set(r) != {"k", "low", "high"} or not 0 < r["low"] <= r["k"] <= r["high"]:
                     out.append(f"{where}: dead_wood_decay needs 0 < low <= k <= high for '{m.id}'")
+
+    if TEMPERATURE in mapping.parameters:
+        out += _temperature_problems(where, spec, catalogue, mapping, record)
+    elif mapping.datasets or a.data:
+        out.append(f"{where}: datasets are only used with {TEMPERATURE}")
 
     litter = [t for t in spec.transfers if t.quantity == "litter_carbon_input"]
     transfer = catalogue.mappings.get((litter[0].mapping.id, litter[0].mapping.version)) if litter else None
@@ -224,7 +291,10 @@ def apply(mapping: MappingDefinition, catalogue: Catalogue, dates: pd.DatetimeIn
                 target = out[kind].setdefault(category, zeros())
                 target[amount > 0] += (amount * split[kind])[amount > 0]
 
-    pools = dead_wood.decay(wood, mapping.value("dead_wood_decay")) if release else {}
+    factors = None
+    if release and TEMPERATURE in mapping.parameters:
+        factors = _rate_factors(mapping, catalogue, dates, min(e.start for e in record.events))
+    pools = dead_wood.decay(wood, mapping.value("dead_wood_decay"), factors) if release else {}
     before = sum(float(v.sum()) for parts in litter.values() for v in parts.values())
     after = sum(float(v.sum()) for parts in out.values() for v in parts.values())
     taken = sum(float(v.sum()) for v in reduction.values())
@@ -246,6 +316,11 @@ def apply(mapping: MappingDefinition, catalogue: Catalogue, dates: pd.DatetimeIn
             "soil temperature and moisture are measured inputs, the same in runs with and without management",
             "dead-wood respiration is not in the evaluations: they compare the soil model's own heterotrophic respiration",
             "nitrogen in residue and dead wood; dead-wood fragments that enter the soil"]}
+    if factors is not None:
+        years = pd.Series(dates.year)
+        full = [y for y, n in years.value_counts().items() if n >= 365 and y > min(e.start.year for e in record.events)]
+        summary[TEMPERATURE] = {**mapping.value(TEMPERATURE), "dataset": mapping.datasets[0], "mean_rate_factor_by_year": {
+            str(y): {m: float(f[(years == y).to_numpy()].mean()) for m, f in factors.items()} for y in sorted(full)}}
     return Managed(out, pools, daily, summary)
 
 
@@ -257,7 +332,7 @@ def write(folder: Path, dates: pd.DatetimeIndex, managed: Managed, soil_respirat
                for k in ("release", "release_low", "release_high")}
     tables = {
         "litter": {**{f"{kind}.{c}.applied": v for kind, parts in managed.litter.items() for c, v in parts.items()}, **managed.daily},
-        "dead_wood": {f"{m}.{k}": v[k] for m, v in managed.wood.items() for k in ("added", "stock", "release")},
+        "dead_wood": {f"{m}.{k}": v[k] for m, v in managed.wood.items() for k in ("added", "stock", "release", "rate_factor") if k in v},
         "respiration": {"soil_model": soil_respiration, "dead_wood": release["release"], "dead_wood_low": release["release_low"],
                         "dead_wood_high": release["release_high"], "total": soil_respiration + release["release"]}}
     folder.mkdir(parents=True, exist_ok=True)
