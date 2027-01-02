@@ -1,0 +1,71 @@
+# Registry entry for Century (soil carbon part). Metadata only; the code is the authors' own (MIT), sourced from a pinned copy.
+# Design and choices: documentation section 19.
+
+version: 1
+implementation: century
+description: >
+  Century soil carbon model (Parton et al. 1987), carbon part only, as coded by Abramoff et al. (2022): first-order litter and soil pools.
+verified_against:
+  repository: rabramoff/Millennial
+  commit: eb3301b827060127427ae1b287770a155c006500
+
+roles: [soil_biogeochemistry]
+
+time_steps: [P1D]
+time_step_assumptions:
+  - location: R/simulation/run_functions.R (Run_Model)
+    assumption: rates are per day; one Runge-Kutta 4 step per day
+
+configurations:
+  single_layer:
+    native_name: derivs_Century
+    compartments: [humus_and_mineral]
+    provides: [heterotrophic_respiration, soil_organic_carbon_stock]
+    known_issues:
+      - >-
+        field capacity (0.39) is fixed in the authors' code; in the paper it is a site input.
+
+requires:
+  - {quantity: soil_temperature,              role: thermal_state}
+  - {quantity: soil_volumetric_water_content, role: hydrology}
+  - {quantity: litter_carbon_input,           role: vegetation_dynamics}
+
+states: [litter_pools, soil_organic_matter_pools]
+not_supported: [transfers, continuation, calibration]
+
+initialisation:
+  methods: [convergence, fixed_duration]
+  settings:
+    mean_year:
+      kind: group
+      nullable: false
+      default: {first_year: 1998, last_year: 2017}
+      fields:
+        first_year: {kind: number, minimum: 1}
+        last_year: {kind: number, minimum: 1}
+      notes: >
+        The authors' steady-state solver (Solve_Model) for the mean of the inputs, then this mean year of soil
+        temperature and water repeated, with the yearly litter of litter_regime spread evenly.
+    litter_regime:
+      kind: choice
+      allowed: [legacy, current]
+      default: legacy
+      notes: As ORCHIMIC (long-term litter input before the run).
+
+recipe:
+  aboveground_litter_delay:
+    kind: group
+    default: null
+    fields:
+      kernel: {kind: choice, allowed: [gamma]}
+      shape: {kind: number, minimum: 1}
+      mean_days: {kind: number, minimum: 0, exclusive_minimum: true}
+      calculation: {kind: choice, allowed: [forward_only]}
+      history_years: {kind: number, minimum: 1}
+    notes: >
+      Off by default: the model has its own litter pools. On: litter stays on the surface first, as in ORCHIMIC
+      (whose 180 days were tuned with ORCHIMIC), for comparison only.
+
+parameters: [w1, w2, t1, t2, t3, t4, c1, c2, k_strlitter, k_metlitter, k_active, k_slow, k_passive,
+             input_to_strlitter, metlitter_to_active, strlitter_to_active, strlitter_to_slow, slow_to_active,
+             slow_to_passive, passive_to_active, active_to_passive]

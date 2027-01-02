@@ -4,7 +4,7 @@
 # Fluxes and transfers are mean rates over the time step (time_support: step_mean), so their
 # values do not depend on the step length; a total over a step = rate x step length.
 
-version: 8
+version: 9
 
 quantities:
 
@@ -69,7 +69,8 @@ quantities:
       (ORCHIMIC total carbon: SOM active + slow + passive, available, adsorbed, litter metabolic
       + structural = SA + SS + SP + Avail + Adsorb + LM + LS). Excludes microbial biomass,
       extracellular enzymes and ORCHIMIC's internal labile pool GL; bulk soil carbon is this plus
-      microbial biomass and enzymes.
+      microbial biomass and enzymes. Century: all five pools (microbes are not apart; they belong to its active
+      pool). Millennial: POM + LMWC + AGG + MAOM, without microbial biomass.
     kind: state
     unit: kg C m-2
     time_support: instantaneous
@@ -82,6 +83,14 @@ quantities:
     kind: state
     unit: g C m-2
     time_support: instantaneous
+    space_support: [compartment, profile]
+    material: C
+
+  leached_carbon:
+    definition: Dissolved organic carbon leached out of the soil column of the model; mean rate over the time step.
+    kind: flux
+    unit: g C m-2 d-1
+    time_support: step_mean
     space_support: [compartment, profile]
     material: C
 

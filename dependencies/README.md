@@ -6,6 +6,7 @@ here and refuses a model whose version differs from the experiment's pin.
 
 - `R-library/`: R packages; CASSIA is installed here from the pinned commit (the commit is recorded in the
   installed package and checked before every run); found by `run` without settings.
+- `Millennial/`: the repository with Century and Millennial v2 (MIT); its R files are run as they are.
 - `pORCHIMIC/`: a clean copy of the ORCHIMIC repository at the pinned version (not open source; never published).
 
 These are the framework's stable copies. Model development happens elsewhere, in separate working copies of

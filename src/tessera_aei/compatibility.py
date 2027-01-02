@@ -97,6 +97,8 @@ def problems(spec: ExperimentSpecification, registry: Registry | None = None) ->
     for t in spec.transfers:
         if t.destination in known and not any(r.quantity == t.quantity for r in known[t.destination][0].requires):
             out.append(f"transfer {t.id}: '{t.destination}' does not require {t.quantity}")
+        if t.destination in known and "transfers" in known[t.destination][0].not_supported:
+            out.append(f"transfer {t.id}: '{t.destination}' cannot take inputs from another model yet")
 
     # 4. single ownership of states
     owners: dict[str, list[str]] = {}

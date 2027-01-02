@@ -18,7 +18,7 @@ once the data module builds the input data from the original public downloads.
 
 ## Getting started
 
-Needs Python ≥ 3.11 and git; experiments with CASSIA also need R (`Rscript` on the PATH, or set
+Needs Python ≥ 3.11 and git; experiments with CASSIA, Century or Millennial also need R (`Rscript` on the PATH, or set
 `TESSERA_AEI_RSCRIPT`). All commands run from the repository folder.
 
 ```bash
@@ -47,6 +47,7 @@ versions into `dependencies/`:
 - **ORCHIMIC** (soil biogeochemistry) — used with the written permission of its developer. ORCHIMIC is not
   open source; it is not included in or distributed with TESSERA-AEI.
 - **CASSIA** (vegetation dynamics) — https://github.com/josimms/CASSIA (GPL-3).
+- **Century** and **Millennial v2** (soil carbon) — https://github.com/rabramoff/Millennial, branch `v2` (MIT).
 
 ## Layout
 

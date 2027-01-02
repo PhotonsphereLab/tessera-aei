@@ -136,10 +136,27 @@
           "title": "Input Transition",
           "type": "object"
         },
+        "model_environment": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Model Environment",
+          "type": "object"
+        },
         "seconds": {
           "minimum": 0,
           "title": "Seconds",
           "type": "number"
+        },
+        "surface_litter": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object"
+          },
+          "title": "Surface Litter",
+          "type": "object"
         },
         "warnings": {
           "items": {

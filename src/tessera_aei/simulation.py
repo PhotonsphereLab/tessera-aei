@@ -36,6 +36,7 @@ class Trajectory:
     seconds: float = 0.0
     warnings: list[WarningCount] = field(default_factory=list)
     surface_litter: dict[str, dict[str, float]] | None = None  # {kind: start, end [g C m-2]}, if the model keeps it apart
+    environment: dict[str, str] | None = None                # versions of the software a model runs in, if not Python
 
 
 @dataclass

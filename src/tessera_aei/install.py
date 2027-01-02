@@ -46,7 +46,7 @@ def pins(specs: list[ExperimentSpecification]) -> list[Pin]:
         for use in spec.implementations.values():
             pin = Pin(use.implementation, use.version.repository, use.version.ref)
             other = found.get(pin.repository)
-            if other is not None and other != pin:
+            if other is not None and other.ref != pin.ref:
                 raise InstallError(f"{pin.repository}: the experiments pin different versions ('{other.ref}' and "
                                    f"'{pin.ref}'); install and run them separately")
             found[pin.repository] = pin

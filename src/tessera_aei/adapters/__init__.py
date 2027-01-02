@@ -10,7 +10,8 @@ from __future__ import annotations
 import importlib
 from types import ModuleType
 
-MODULES = {"orchimic": "tessera_aei.adapters.orchimic", "cassia": "tessera_aei.adapters.cassia"}
+MODULES = {"orchimic": "tessera_aei.adapters.orchimic", "cassia": "tessera_aei.adapters.cassia",
+           "century": "tessera_aei.adapters.abramoff", "millennial": "tessera_aei.adapters.abramoff"}
 
 
 def get(implementation: str) -> ModuleType:

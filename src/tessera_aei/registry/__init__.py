@@ -229,6 +229,7 @@ class Implementation(_Frozen):
     configurations: dict[Name, Configuration] = Field(min_length=1)
     requires: list[Requirement] = Field(default_factory=list)
     states: list[Name] = Field(default_factory=list)
+    not_supported: list[Literal["transfers", "continuation", "calibration"]] = Field(default_factory=list)
     initialisation: InitialisationSupport | None = None
     recipe: dict[Name, Option] = Field(default_factory=dict)
     native_switches: SwitchInventory = Field(default_factory=SwitchInventory)

@@ -1,0 +1,71 @@
+# Registry entry for Millennial version 2. Metadata only; the code is the authors' own (MIT), sourced from a pinned copy.
+# Design and choices: documentation section 19.
+
+version: 1
+implementation: millennial
+description: >
+  Millennial version 2 (Abramoff et al. 2022): particulate and mineral-associated carbon, aggregates, low molecular weight carbon and microbial biomass.
+verified_against:
+  repository: rabramoff/Millennial
+  commit: eb3301b827060127427ae1b287770a155c006500
+
+roles: [soil_biogeochemistry]
+
+time_steps: [P1D]
+time_step_assumptions:
+  - location: R/simulation/run_functions.R (Run_Model)
+    assumption: rates are per day; one Runge-Kutta 4 step per day
+
+configurations:
+  single_layer:
+    native_name: derivs_V2_MM
+    compartments: [humus_and_mineral]
+    provides: [heterotrophic_respiration, soil_organic_carbon_stock, microbial_biomass_carbon, leached_carbon]
+    known_issues:
+      - >-
+        matric potential is a constant parameter, so soil water acts only through the water content.
+
+requires:
+  - {quantity: soil_temperature,              role: thermal_state}
+  - {quantity: soil_volumetric_water_content, role: hydrology}
+  - {quantity: litter_carbon_input,           role: vegetation_dynamics}
+
+states: [soil_organic_matter_pools, available_and_adsorbed_pools, microbial_biomass]
+not_supported: [transfers, continuation, calibration]
+
+initialisation:
+  methods: [convergence, fixed_duration]
+  settings:
+    mean_year:
+      kind: group
+      nullable: false
+      default: {first_year: 1998, last_year: 2017}
+      fields:
+        first_year: {kind: number, minimum: 1}
+        last_year: {kind: number, minimum: 1}
+      notes: >
+        The authors' steady-state solver (Solve_Model) for the mean of the inputs, then this mean year of soil
+        temperature and water repeated, with the yearly litter of litter_regime spread evenly.
+    litter_regime:
+      kind: choice
+      allowed: [legacy, current]
+      default: legacy
+      notes: As ORCHIMIC (long-term litter input before the run).
+
+recipe:
+  aboveground_litter_delay:
+    kind: group
+    default: null
+    fields:
+      kernel: {kind: choice, allowed: [gamma]}
+      shape: {kind: number, minimum: 1}
+      mean_days: {kind: number, minimum: 0, exclusive_minimum: true}
+      calculation: {kind: choice, allowed: [forward_only]}
+      history_years: {kind: number, minimum: 1}
+    notes: >
+      Off by default: the model has its own litter pools. On: litter stays on the surface first, as in ORCHIMIC
+      (whose 180 days were tuned with ORCHIMIC), for comparison only.
+
+parameters: [param_pi, param_pa, kaff_pl, alpha_pl, eact_pl, rate_pa, rate_break, rate_leach, kaff_des, param_p1,
+             param_p2, kaff_lb, alpha_lb, eact_lb, rate_bd, rate_ma, cue_ref, cue_t, tae_ref, matpot, lambda,
+             kamin, param_pb, param_pc]

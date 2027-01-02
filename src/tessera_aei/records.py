@@ -178,6 +178,10 @@ class SimulationOutcome(_Frozen):
     # input level of the initialisation regime vs mean applied in the run, per compartment
     # (e.g. ORCHIMIC litter input, g C m-2 yr-1): the step at the transition is part of the method
     input_transition: dict[str, dict[str, float]] = Field(default_factory=dict)
+    # versions of the software the model ran in, if not Python (e.g. R and its packages)
+    model_environment: dict[str, str] = Field(default_factory=dict)
+    # litter on the surface at the start and end of the run [g C m-2], per compartment, if a surface delay is used
+    surface_litter: dict[str, dict[str, float]] = Field(default_factory=dict)
 
 
 class ExecutionRecord(_Frozen):

@@ -5,6 +5,11 @@ All notable changes to TESSERA-AEI. Dates are YYYY-MM-DD.
 ## [Unreleased]
 
 ### Added
+- 2027-01-01 — Century and Millennial v2 as soil models (registry entries `century`, `millennial`; adapter `adapters.abramoff`; documentation §19). The
+  authors' R code (rabramoff/Millennial, branch v2) is run unedited from a pinned copy. New quantity `leached_carbon` (quantities v9); registry field
+  `not_supported`; records hold `model_environment` (versions of R and its packages) and `surface_litter`. Several experiments that use
+  different models of one repository can be installed together. ORCHIMIC's results are byte-identical; registry and site record change, so
+  resolved experiments get a new digest and ORCHIMIC repeats its spin-up once.
 - 2026-12-31 — Dead wood can follow temperature (management mapping parameter `dead_wood_temperature`, optional): response of Chen et al. (2000)
   or a constant Q10, one temperature series per material, rate 1 on average over a reference period. Mappings without it give identical
   files. Documentation §18.5 lists every rate with its range and reference. The managed SMEAR II experiments use it (mapping version 3),

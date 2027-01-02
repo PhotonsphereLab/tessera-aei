@@ -61,7 +61,7 @@ def rscript() -> str:
 
 
 def r_library(model_dir: Path | str | None = None) -> Path:
-    """The R library holding CASSIA: TESSERA_AEI_R_LIBRARY, else ``R-library`` next to the CASSIA copy."""
+    """The R library holding CASSIA and the R packages of other models: TESSERA_AEI_R_LIBRARY, else ``R-library`` next to the CASSIA copy."""
     lib = os.environ.get("TESSERA_AEI_R_LIBRARY")
     if lib:
         if not Path(lib).is_dir():
@@ -69,7 +69,7 @@ def r_library(model_dir: Path | str | None = None) -> Path:
         return Path(lib)
     if model_dir is not None and (Path(model_dir).parent / R_LIBRARY).is_dir():
         return Path(model_dir).parent / R_LIBRARY
-    raise RuntimeError("no R library with the pinned CASSIA: run 'python -m tessera_aei install EXPERIMENT' "
+    raise RuntimeError("no R library for the models that run in R: run 'python -m tessera_aei install EXPERIMENT' "
                        "(or set TESSERA_AEI_R_LIBRARY)")
 
 

@@ -250,6 +250,9 @@ def problems(cal: CalibrationSpecification, catalogue: Catalogue) -> list[str]:
     out = []
     if cal.experiment.roles.management_disturbance.mode is not Mode.inactive:
         out.append("calibration of an experiment with management is not available")
+    registered = default_registry().implementations.get(cal.experiment.implementations[cal.implementation].implementation)
+    if registered is not None and "calibration" in registered.not_supported:
+        return [f"calibration of {registered.implementation} is not available yet"]
     ref = cal.experiment.parameterisations.get(cal.implementation)
     if ref is None or (ref.id, ref.version) not in catalogue.parameterisations:
         return [f"parameterisation of '{cal.implementation}' not in the catalogue"]

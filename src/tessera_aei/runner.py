@@ -48,6 +48,11 @@ def run_experiment(spec: ExperimentSpecification, catalogue: Catalogue, model_di
     resolved = resolve(spec, catalogue, model_dirs, registry, allow_uncommitted)
     digest = resolved.digest()
     start, saved_meta = None, None
+    if save_states or continue_from is not None:
+        refused = [n for n, use in spec.implementations.items()
+                   if "continuation" in registry.implementations[use.implementation].not_supported]
+        if refused:
+            raise ResolutionError([f"{n}: saving and continuing from a state is not available yet" for n in refused])
     if continue_from is not None:
         start, saved_meta = continuation.load(Path(continue_from))
         if saved_meta["resolved_digest"] != digest:
@@ -160,7 +165,8 @@ def run_experiment(spec: ExperimentSpecification, catalogue: Catalogue, model_di
                 simulation_outcome = records.SimulationOutcome(
                     days=len(trajectory.dates), seconds=trajectory.seconds,
                     warnings=[records.WarningSummary(**vars(w)) for w in trajectory.warnings],
-                    input_transition=adapter.input_transition(spec, catalogue, trajectory, name, registry))
+                    input_transition=adapter.input_transition(spec, catalogue, trajectory, name, registry),
+                    model_environment=trajectory.environment or {}, surface_litter=trajectory.surface_litter or {})
                 for request in spec.outputs:
                     quantity = registry.quantities.quantities[request.quantity]
                     values = adapter.extract(spec, catalogue, trajectory, request.quantity)

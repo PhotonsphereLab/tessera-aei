@@ -25,7 +25,8 @@ inputs and outputs needed for reproducibility.
 | Evaluate against benchmarks with labelled evidence: `evaluations`, `evaluate` (§14) | |
 | Calibrate parameters (MCMC, SOC anchor) into a new parameter set: `calibrate` (§15) | |
 | Save a run's state on chosen days and continue it exactly: `run --save-state`, `--continue-from` (§16) | |
-| Model registry and quantity dictionary (ORCHIMIC, CASSIA) | |
+| Model registry and quantity dictionary (ORCHIMIC, CASSIA, Century, Millennial v2) | |
+| Century and Millennial v2 as soil models, with the authors' own code (§19) | More soil models (RothC, MIMICS); calibration to the site |
 | One-way coupling: CASSIA litter (needles, cones, fine roots, mycorrhiza, carbon to symbionts) into ORCHIMIC through a transfer mapping with a switch per category, single- and two-layer, with continuation and a carbon and nitrogen budget from tree to soil (§17) | Two-way coupling (after the CASSIA author's next version) |
 | Evaluate CASSIA's own outputs (GPP, needle litter, tree size, foliage, ring widths) against stand observations, before and after dated management (§14.1) | |
 | Management of the stand: dated thinning and understorey clearing, their residue, a dead-wood pool and a carbon ledger (§18) | More kinds of events; response of the trees and of soil climate |
@@ -214,6 +215,8 @@ parameter sets exist.
 |---|---|---|---|
 | ORCHIMIC | `soil_biogeochemistry` | `single_layer` (0–30 cm), `two_layer` (humus 0–5 cm, mineral 5–30 cm) | being connected (Stage A) |
 | CASSIA | `vegetation_dynamics` | `standard` (a tree model: no soil compartments) | connected one-way (Stage B, B1, §17) |
+| Century (soil carbon part) | `soil_biogeochemistry` | `single_layer` (0–30 cm) | runs alone (§19) |
+| Millennial v2 | `soil_biogeochemistry` | `single_layer` (0–30 cm) | runs alone (§19) |
 
 ### ORCHIMIC
 Needs: `soil_temperature` (thermal_state), `soil_volumetric_water_content` (hydrology),
@@ -283,6 +286,7 @@ ORCHIMIC is not open source and is not distributed with TESSERA-AEI.
 | `heterotrophic_respiration` | g C m-2 d-1 | CO2-C from microbial decomposition; per compartment or whole profile |
 | `soil_organic_carbon_stock` | kg C m-2 | organic C in litter and soil organic matter (not microbes, not enzymes) |
 | `microbial_biomass_carbon` | g C m-2 | C in active + dormant microbes |
+| `leached_carbon` | g C m-2 d-1 | dissolved C leached out of the model's soil column (Millennial) |
 | `dissolved_organic_carbon_transfer` | g C m-2 d-1 | DOC moved from upper to lower compartment |
 | `dissolved_organic_nitrogen_transfer` | g N m-2 d-1 | DON moved from upper to lower compartment |
 
@@ -939,3 +943,84 @@ References: [1] Palviainen et al. 2010, https://doi.org/10.1016/j.foreco.2009.10
 [7] Ryhti et al. 2021, https://doi.org/10.1016/j.agrformet.2020.108266. [8] Shorohova et al. 2012, https://doi.org/10.1016/j.foreco.2011.09.006.
 [9] Palviainen and Finér 2015, https://doi.org/10.1016/j.foreco.2015.08.036. [10] Shorohova and Kapitsa 2016, https://doi.org/10.1007/s10342-016-0957-8.
 [11] Chen, H. 1999, PhD thesis, Oregon State University, Table 2-6. [12] Repola 2009, http://www.metla.fi/silvafennica/full/sf43/sf434625.pdf.
+
+## 19. Century and Millennial v2
+
+Two soil models to compare with ORCHIMIC: Century (soil carbon part; first-order pools) and Millennial version 2 (microbes, mineral-associated
+carbon, aggregates). Both are R functions of the same authors (https://github.com/rabramoff/Millennial, branch `v2`, MIT; Abramoff et al. 2022 [1]; Century after
+Parton et al. 1987). The framework runs their files unedited, from a pinned copy. Carbon only, one soil layer.
+
+**Install and run** (needs R; `deSolve` and `rootSolve` are installed into `dependencies/R-library`):
+
+```bash
+python -m tessera_aei install EXPERIMENT.yaml
+python -m tessera_aei run EXPERIMENT.yaml --catalogue catalogue
+```
+
+```yaml
+implementations:
+  century:                                   # or millennial
+    implementation: century
+    version: {repository: rabramoff/Millennial, ref: eb3301b827060127427ae1b287770a155c006500}
+    configuration: single_layer
+initialisation:
+  century:
+    method: convergence                      # or fixed_duration
+    max_years: 3000
+    min_years: 20
+    tolerance: 1.0e-5                        # relative change of total carbon in one year
+    settings: {mean_year: {first_year: 1998, last_year: 2017}, litter_regime: legacy}
+```
+
+### 19.1 Inputs and outputs
+
+| | Century | Millennial v2 |
+|---|---|---|
+| Daily inputs | soil temperature, soil water, litter carbon (all categories together) | same |
+| Site record | `silt_clay_fraction`, `litter_lignin_fraction` | `silt_clay_fraction`, `ph_water`, `porosity`, `soil_mass` |
+| `heterotrophic_respiration` | litter − change of the pools (its only loss) | the model's own CO2 |
+| `soil_organic_carbon_stock` | all five pools | POM + LMWC + AGG + MAOM |
+| `microbial_biomass_carbon` | – | MIC |
+| `leached_carbon` | – | litter − change of the pools − CO2 |
+
+Optional, off by default: `aboveground_litter_delay: {kernel: gamma, shape: 2, mean_days: 180, calculation: forward_only, history_years: 9}`, the surface delay of ORCHIMIC
+(§7). These models have their own litter pools and the 180 days were tuned with ORCHIMIC, so it is for comparison only.
+
+Not available yet, refused with a message: inputs from another model (`transfers`), management, saved states, calibration.
+
+### 19.2 Two constants of the authors' code that are site values in the paper
+
+The code is not edited; the parameter next to the constant is scaled, so the equation of the paper results.
+
+| Model | Paper | Code | What the framework passes |
+|---|---|---|---|
+| Millennial, eq. 11 | capacity = depth × bulk density × silt+clay × `param_pc` | no depth (1 m) | soil mass per area (depth × bulk density) as `param_bulkd` |
+| Century, eq. B3 | texture effect = `c1` − `c2` × silt+clay | silt+clay = 80 % | `c2` × silt+clay / 0.80 |
+
+Century's field capacity (0.39) is also fixed in the code; it stays at 0.39, the paper's default.
+
+### 19.3 Parameters
+
+Each model has two published sets: the defaults, and the values fitted by the authors to all their data (Tables A1 and A2 of [1]). None is fitted to SMEAR II.
+Century's structural litter rate is 0.01 d⁻¹ in the paper (Table A2) and 0.1 d⁻¹ in the authors' file `soilpara_in_century.txt`; we use the paper's value.
+
+### 19.4 Time step and spin-up
+
+- Runge-Kutta 4, one step per day, as the authors. Each day is integrated with its own inputs, so the litter of a day is exactly what enters that day.
+- Spin-up: the authors' steady-state solver for the mean inputs, then the mean year of soil temperature and water repeated, with constant litter of the chosen regime, until the total carbon
+  changes less than `tolerance` in a year. Not stored as a checkpoint; Century needs about 2 minutes.
+
+### 19.5 Checks
+
+- Same numbers as the authors' `Run_Model` for their example year (two years, every day, all pools).
+- Same as the equations of the paper programmed independently, three real years (relative difference below 1e-9).
+- Eight steps per day instead of one, 1996–2026: monthly R_h changes by at most 0.02 %. Above about 17 °C for several weeks the one-day step of Millennial (default parameters) can become
+  unstable; SMEAR II soil does not stay that warm.
+
+### 19.6 Limits
+
+- The authors tested Millennial v2 against carbon stocks only, not its behaviour in time [1].
+- Yearly R_h says little about these models: over decades it follows the litter input, which is the same for all. Compare the season, the stock and the responses.
+- At SMEAR II, ORCHIMIC is calibrated to the site and these models are not. Say so with every comparison.
+
+[1] Abramoff et al. 2022, https://doi.org/10.1016/j.soilbio.2021.108466.
